@@ -12,12 +12,14 @@ from typing import Any
 
 from core.symbol_table import make_unchanged_snapshot
 from core.tokens import KEYWORDS
+from icg.selector import generate_intermediate
 from lexer.followpos_dfa import LexerDFA, build_followpos_dfa
 from lexer.scanner import scan
 from parser.engine import count_parse_steps, parse_tokens
 from parser.selector import CachedParserBundle, build_and_select_parsers
 from runtime.interpreter import interpret_ast
 from semantic.analyzer import analyze_ast
+from semantic.sdd import build_sdd
 
 
 @dataclass
@@ -148,6 +150,7 @@ def run_program(source: str) -> dict[str, Any]:
     phase4 = _not_reached_phase(4, "Syntax")
     phase5 = _not_reached_phase(5, "Semantic")
     phase6 = _not_reached_phase(6, "Execution")
+    intermediate: dict[str, Any] = {"name": "Intermediate", "status": "not_reached"}
 
     failed_phase: int | None = None
     active_errors: list[dict[str, Any]] = []
@@ -170,6 +173,7 @@ def run_program(source: str) -> dict[str, Any]:
                 source,
                 phase4["symbol_table"],
             )
+            phase5["sdd"] = build_sdd(phase4["parse_tree"])
             all_warnings = phase5["warnings"]
             if phase5["status"] == "failed":
                 failed_phase = 5
@@ -185,6 +189,14 @@ def run_program(source: str) -> dict[str, Any]:
                 if phase6["status"] == "failed":
                     failed_phase = 6
                     active_errors = phase6["errors"]
+
+                # Intermediate code: TAC, DAG and postfix from the checked AST.
+                # The interpreter's output is used to verify the translation.
+                intermediate = {
+                    "name": "Intermediate",
+                    "status": "passed",
+                    **generate_intermediate(phase5["annotated_ast"], output),
+                }
 
     phases = [lex_payload, phase2, phase3, phase4, phase5, phase6]
     progress = [
@@ -207,4 +219,5 @@ def run_program(source: str) -> dict[str, Any]:
         "errors": active_errors,
         "warnings": all_warnings,
         "phases": phases,
+        "intermediate": intermediate,
     }
