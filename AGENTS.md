@@ -160,11 +160,13 @@ in visible scopes (Levenshtein edit distance <= 2).
 Left: code editor with line numbers, example picker (`.punj` files), Run
 button, program output. Right: one phase at a time, with six equal tabs as the
 top step navigation, Previous/Next controls, and left/right arrow-key navigation
-when the editor is not focused. Later tabs are disabled and marked Not reached.
+when the editor is not focused. Later tabs are disabled and marked unreached.
 After Run, open phase 1, or the failed phase when there is an error.
-The active phase shows a short plain-English description, one large result,
-one small supporting line, and collapsible detail sections. Only the first
-section opens initially.
+The UI uses a code-editor layout with a 10px phulkari strip, a logo header,
+flat phase tabs, file-tabbed source editor, Problems/Output panels, and a
+28px status bar. The active phase shows a short plain-English description,
+one large result, one small supporting line, and collapsible detail sections.
+Only the first section opens initially.
 1. Lexical: Tokens, Symbol table, Lexer DFA, How the DFA was built
 2. Grammar: Grammar rules, FIRST and FOLLOW, LL(1) version
 3. Parser: Parser comparison, LR DFA, ACTION and GOTO table

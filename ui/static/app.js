@@ -35,6 +35,10 @@
   const elDiagSummary = document.getElementById("diag-summary");
   const elProgress = document.getElementById("progress-bar");
   const elPhases = document.getElementById("phases-container");
+  const elTheme = document.getElementById("theme-btn");
+  const elFileTab = document.getElementById("file-tab");
+  const elStatusLeft = document.getElementById("status-left");
+  const elStatusRight = document.getElementById("status-right");
 
   function esc(val) {
     if (val === null || val === undefined) return "";
@@ -384,7 +388,14 @@
   }
 
   /* ---------- DOT Builders ---------- */
+  function dotTheme() {
+    const light = document.documentElement.dataset.theme === "light";
+    return light
+      ? { bg:"#ffffff", panel:"#f8f6f7", text:"#222222", muted:"#5f5a63", line:"#e2dde0", accent:"#8e1b4b", type:"#8f5400", value:"#2f6b2a", visited:"#fff6d6", failed:"#fdecea", failedLine:"#c62828", passed:"#1e7a3c" }
+      : { bg:"#1b1a1f", panel:"#232128", text:"#eceaee", muted:"#aba6b3", line:"#383440", accent:"#f2689a", type:"#f5b25e", value:"#93cc78", visited:"#4a4030", failed:"#3a2528", failedLine:"#ff7b72", passed:"#7fcb88" };
+  }
   function buildLexerDfaDot(dfa, usedOnly = false, usage = null) {
+    const c = dotTheme();
     const usedStates = new Set(usage ? usage.used_lexer_states || [] : []);
     const usedEdges = new Set((usage ? usage.used_lexer_edges || [] : []).map((e) => `${e.from}->${e.to}`));
     const showState = (sid) => !usedOnly || usedStates.has(sid);
@@ -401,8 +412,8 @@
     const lines = [
       "digraph LexerDFA {",
       '  rankdir=LR;',
-      '  node [fontname="system-ui", fontsize=14, shape=circle, color="#64748b", penwidth=1.5];',
-      '  edge [fontname="system-ui", fontsize=14, color="#475569"];',
+      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=circle, color="${c.line}", penwidth=1.5];`,
+      `  edge [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", color="${c.line}"];`,
       '  __start [shape=point, width=0.12];',
       `  __start -> S${dfa.start_state};`,
     ];
@@ -410,17 +421,17 @@
       if (!showState(st.state)) continue;
       const label = `S${st.state}`;
       let shape = st.is_accepting ? "doublecircle" : "circle";
-      let fill = "#ffffff";
-      let color = "#64748b";
+      let fill = c.bg;
+      let color = c.line;
       if (st.category === "error") {
-        fill = "#fdecec";
-        color = "#c62828";
+        fill = c.failed;
+        color = c.failedLine;
       } else if (st.category === "ignored") {
-        fill = "#f3f4f6";
-        color = "#6b7280";
+        fill = c.panel;
+        color = c.muted;
       } else if (st.is_accepting) {
-        fill = "#ffffff";
-        color = "#64748b";
+        fill = c.bg;
+        color = c.line;
       }
       lines.push(
         `  S${st.state} [shape=${shape}, fixedsize=true, width=0.72, height=0.72, style=filled, fillcolor="${fill}", color="${color}", label="${escDot(label)}", xlabel="${escDot(st.is_accepting ? (st.accepts || "") : "")}"];`
@@ -438,6 +449,7 @@
   }
 
   function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly, usedEdges = null) {
+    const c = dotTheme();
     const showSet = new Set();
     for (const st of automaton.states) {
       if (!visitedOnly || (usedEdges ? usedEdges.states.has(st.label) : visitedSet.has(st.label))) {
@@ -447,8 +459,8 @@
     const lines = [
       "digraph LRDFA {",
       "  rankdir=LR;",
-      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", margin="0.14,0.08"];',
-      '  edge [fontname="system-ui", fontsize=14, color="#475569"];',
+      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=box, style="rounded,filled", margin="0.14,0.08"];`,
+      `  edge [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", color="${c.line}"];`,
       '  __start [shape=point, width=0.12];',
     ];
     if (showSet.has("I0")) {
@@ -456,16 +468,16 @@
     }
     for (const st of automaton.states) {
       if (!showSet.has(st.label)) continue;
-      let fill = "#ffffff";
-      let color = "#64748b";
+      let fill = c.bg;
+      let color = c.line;
       let pen = "1.2";
       if (errorState && st.label === errorState) {
-        fill = "#fdecea";
-        color = "#c62828";
+        fill = c.failed;
+        color = c.failedLine;
         pen = "2.5";
       } else if (visitedSet.has(st.label)) {
-        fill = "#fff6d6";
-        color = "#8e1b4b";
+        fill = c.visited;
+        color = c.accent;
         pen = "2.2";
       }
       const accepting = st.items.some((item) => item.includes("' -> ") && item.includes("•"));
@@ -489,12 +501,13 @@
   }
 
   function buildParseTreeDot(root) {
+    const c = dotTheme();
     let counter = 0;
     const lines = [
       "digraph ParseTree {",
       "  rankdir=TB;",
-      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#64748b"];',
-      '  edge [color="#64748b", arrowhead=none];',
+      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=box, style="rounded,filled", fillcolor="${c.bg}", color="${c.line}"];`,
+      `  edge [color="${c.line}", fontcolor="${c.text}", arrowhead=none];`,
     ];
     function walk(node) {
       const id = `pt${counter++}`;
@@ -504,11 +517,11 @@
             ? `${node.symbol}\n${node.lexeme}`
             : node.symbol;
         lines.push(
-          `  ${id} [fillcolor="#fbf1f5", color="#8e1b4b", label="${escDot(lbl)}"];`
+          `  ${id} [fillcolor="${c.panel}", color="${c.accent}", fontcolor="${c.text}", label="${escDot(lbl)}"];`
         );
       } else {
         const lbl = node.children.length === 0 ? `${node.symbol}\nε` : node.symbol;
-        lines.push(`  ${id} [fillcolor="#f5f7fa", label="${escDot(lbl)}"];`);
+        lines.push(`  ${id} [fillcolor="${c.panel}", fontcolor="${c.text}", label="${escDot(lbl)}"];`);
         for (const ch of node.children) {
           const cid = walk(ch);
           lines.push(`  ${id} -> ${cid};`);
@@ -522,19 +535,20 @@
   }
 
   function buildAstDot(root, annotated) {
+    const c = dotTheme();
     let counter = 0;
     const lines = [
       "digraph AST {",
       "  rankdir=TB;",
-      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#64748b"];',
-      '  edge [color="#64748b", arrowhead=vee];',
+      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=box, style="rounded,filled", fillcolor="${c.bg}", color="${c.line}"];`,
+      `  edge [color="${c.line}", fontcolor="${c.text}", arrowhead=vee];`,
     ];
     function walk(node) {
       const id = `a${counter++}`;
       const k = node.kind;
       let lbl = k;
-      let fill = "#ffffff";
-      let color = "#64748b";
+      let fill = c.bg;
+      let color = c.line;
 
       if (k === "Decl") lbl = `Decl: ${node.declared_type} ${node.name}`;
       else if (k === "Assign") lbl = `Assign: ${node.name}`;
@@ -547,14 +561,14 @@
       if (annotated && node.data_type) {
         lbl += `\n[${node.data_type}]`;
         if (node.data_type === "error") {
-          fill = "#fdecec";
-          color = "#c62828";
+          fill = c.failed;
+          color = c.failedLine;
         } else if (node.scope) {
           lbl += `\n${node.scope}`;
-          fill = "#eaf7ee";
-          color = "#64748b";
+          fill = c.panel;
+          color = c.line;
         } else if (node.data_type !== "void") {
-          fill = "#fbf1f5";
+          fill = c.tint;
         }
       }
       lines.push(`  ${id} [fillcolor="${fill}", color="${color}", label="${escDot(lbl)}"];`);
@@ -585,6 +599,17 @@
 
   /* ---------- Left Pane Diagnostics & Output ---------- */
   function renderLeftOutputAndDiagnostics(run) {
+    const errs = run.errors || [];
+    const warns = run.warnings || [];
+    if (errs.length) {
+      elStatusLeft.textContent = `✕ Ghalti: line ${errs[0].line}`;
+    } else {
+      elStatusLeft.textContent = `✓ Vadhiya! ${errs.length} errors, ${warns.length} warnings`;
+    }
+    const tokenCount = run.phases && run.phases[0] ? run.phases[0].tokens.length : 0;
+    const parserName = run.phases && run.phases[2] ? run.phases[2].winner : "";
+    const outputText = run.output && run.output.length ? run.output.join(", ") : "(none)";
+    elStatusRight.textContent = `${tokenCount} tokens | ${parserName} | ${outputText}`;
     if (run.output && run.output.length > 0) {
       elOutput.textContent = run.output.join("\n");
     } else if (run.failed_phase !== null) {
@@ -593,8 +618,6 @@
       elOutput.textContent = "(Program produced no output)";
     }
 
-    const errs = run.errors || [];
-    const warns = run.warnings || [];
     const parts = [];
     if (errs.length) parts.push(`${errs.length} error${errs.length === 1 ? "" : "s"}`);
     if (warns.length) parts.push(`${warns.length} warning${warns.length === 1 ? "" : "s"}`);
@@ -644,9 +667,9 @@
       const effectiveStatus = reached ? p.status : "not_reached";
       if (!reached) btn.disabled = true;
       btn.className = `step-pill status-${esc(effectiveStatus)}`;
+      const tabMark = !reached ? "!" : (p.status === "failed" ? "✕" : "");
       btn.innerHTML =
-        `<span class="step-name">${p.phase}. ${esc(p.name)}</span>` +
-        `<span>${reached ? esc(statusLabel(p.status)) : "Aje nahi (not reached)"}</span>`;
+        `<span class="step-name">${p.phase}. ${esc(p.name)}${tabMark ? ` <span class="step-status">${tabMark}</span>` : ""}</span>`;
       if (p.phase === activePhase) btn.classList.add("active-tab");
       btn.addEventListener("click", () => setActivePhase(p.phase));
       elProgress.appendChild(btn);
@@ -1313,11 +1336,25 @@
     if (!resp.ok) return;
     const data = await resp.json();
     elEditor.value = data.code;
+    if (elFileTab) elFileTab.textContent = name;
     syncEditor();
     await runCode();
   }
 
   async function init() {
+    const savedTheme = localStorage.getItem("punjabi-theme");
+    const initialTheme = savedTheme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = initialTheme;
+    if (elTheme) {
+      elTheme.textContent = `Theme: ${initialTheme === "dark" ? "Dark" : "Light"}`;
+      elTheme.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        localStorage.setItem("punjabi-theme", next);
+        elTheme.textContent = `Theme: ${next === "dark" ? "Dark" : "Light"}`;
+        runCode();
+      });
+    }
     elEditor.addEventListener("input", syncEditor);
     elEditor.addEventListener("scroll", syncEditor);
     elEditor.addEventListener("keydown", (e) => {
