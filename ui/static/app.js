@@ -186,14 +186,27 @@
     return `<div class="${wrapClass}"><table class="data-table"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>`;
   }
 
-  function renderSymbolTable(st) {
+  function renderSymbolTable(st, phase = null) {
     if (!st) {
       return `<div class="notice-box">Symbol table not reached.</div>`;
     }
     if (st.message) {
       return `<div class="notice-box">${esc(st.message)}</div>`;
     }
-    return renderTable(st.columns, st.rows, {
+    let columns = st.columns;
+    if (phase === 1) columns = ["Symbol", "Category", "First Seen"];
+    if (phase === 4) columns = ["Symbol", "Category", "First Seen", "LR States"];
+    if (phase === 5) columns = ["Symbol", "Category", "First Seen", "Scope", "Data Type"];
+    if (phase === 6) columns = ["Symbol", "Category", "First Seen", "Scope", "Data Type", "Value"];
+    const rows = st.rows.map((row) => {
+      const out = {};
+      for (const col of columns) {
+        if (col === "LR States") out[col] = row["DFA States"] || "";
+        else out[col] = row[col];
+      }
+      return out;
+    });
+    return renderTable(columns, rows, {
       emptyText: "No identifiers in symbol table.",
       compact: true,
       symbolTable: true,
@@ -763,7 +776,7 @@
     if (!activeCard) return;
     const sections = [...activeCard.querySelectorAll(".phase-details")];
     sections.forEach((details, index) => {
-      details.open = openAllChoice || index === 0;
+      details.open = openAllChoice;
       if (details.open && typeof details._buildDetail === "function") {
         details._buildDetail();
       }
@@ -835,6 +848,17 @@
     return "Literal";
   }
 
+  function tokenTypeLabel(tokenType) {
+    if (["shuru","mukao","rakh","badal","dass","vekh","warna","dohra","ruk","ginti","ashari","lafz","faisla","sach","jhoot"].includes(tokenType)) return "Keyword";
+    if (tokenType === "id") return "Identifier";
+    if (tokenType === "int") return "Integer";
+    if (tokenType === "float") return "Float";
+    if (tokenType === "string") return "String";
+    if (["=", "+", "-", "*", "/", "%", "==", "!=", "<", ">", "<=", ">=", "&&", "||", "!"].includes(tokenType)) return "Operator";
+    if (["(", ")", "{", "}", ";"].includes(tokenType)) return "Delimiter";
+    return "Literal";
+  }
+
   function renderPhase1(p) {
     const rt = p.regex_tree;
     const dfa = p.lexer_dfa;
@@ -850,23 +874,21 @@
     );
 
     const tokRows = p.tokens.map((t) => ({
-      "Line:Col": `L${t.line}:C${t.column}`,
-      Class: tokenClass(t.token_type),
-      "Token Type": t.token_type,
       Lexeme: t.lexeme,
-      Value: t.value === null ? "—" : String(t.value),
-      "Accepting State": t.accepting_state !== null ? `S${t.accepting_state}` : "—",
+      "Token Type": tokenTypeLabel(t.token_type),
+      "Line:Col": `L${t.line}:C${t.column}`,
     }));
     addDetail(card, "Tokens", true, (content) => {
       content.innerHTML = renderTable(
-        ["Line:Col", "Class", "Token Type", "Lexeme", "Value", "Accepting State"],
+        ["Lexeme", "Token Type", "Line:Col"],
         tokRows,
-        { emptyText: "No tokens scanned.", compact: true, monoCols: new Set(["Line:Col", "Class", "Token Type", "Lexeme", "Value", "Accepting State"]) }
+        { emptyText: "No tokens scanned.", compact: true, monoCols: new Set(["Lexeme", "Token Type", "Line:Col"]) }
       );
     });
     addDetail(card, "Symbol table", false, (content) => {
-      content.innerHTML = renderSymbolTable(p.symbol_table);
+      content.innerHTML = renderSymbolTable(p.symbol_table, 1);
     });
+    if (new URLSearchParams(location.search).get("extra") === "1") {
     addDetail(card, "Lexer DFA", false, (content) => {
       content.innerHTML = "";
       let lexerUsedOnly = true;
@@ -916,6 +938,7 @@
         `<h3>Followpos Table (${fpRows.length} positions)</h3>${renderTable(["Position", "Symbol", "Rule", "Followpos"], fpRows, { compact: true, scrollInside: true })}` +
         `<h3>DFA Transition Table</h3>${renderTable(tCols, tRows, { compact: true, scrollInside: true, monoCols: new Set(["State", ...dfa.char_classes]) })}`;
     });
+    }
 
     return card;
   }
@@ -941,7 +964,7 @@
       }));
       content.innerHTML = renderTable(["Non-Terminal", "FIRST", "FOLLOW"], ffRows, { compact: true });
     });
-    addDetail(card, "LL(1) version", false, (content) => {
+    if (new URLSearchParams(location.search).get("extra") === "1") addDetail(card, "LL(1) version", false, (content) => {
       const ll1Cols = ["Non-Terminal", ...ft.terminals];
       const ll1Rows = ft.non_terminals.map((nt) => {
         const row = { "Non-Terminal": nt };
@@ -1202,7 +1225,7 @@
         { monoCols: new Set(["States", "Table Size", "Build Time (ms)", "Parse Steps", "Conflicts"]) }
       ) + `<p class="selection-full-reason"><strong>Selection reason:</strong> ${esc(p.selection_reason)}</p>`;
     });
-    addDetail(card, "LR DFA", false, (content) => {
+    addDetail(card, `${p.winner} DFA`, false, (content) => {
       renderLrSection(content, p, p4);
     });
     const winTbl = p.parsers[p.winner];
@@ -1273,7 +1296,7 @@
       );
     });
     addDetail(card, "Symbol table", false, (content) => {
-      content.innerHTML = renderSymbolTable(p.symbol_table);
+      content.innerHTML = renderSymbolTable(p.symbol_table, 4);
     });
     return card;
   }
@@ -1292,35 +1315,52 @@
       errorCount === 0 ? "Semantic checks completed" : "Semantic error"
     );
     addDetail(card, "Checks performed", true, (content) => {
+      const categoryRows = p.checklist.map((grp) => {
+        const result = grp.status === "not_needed"
+          ? "Not needed"
+          : grp.status === "fail"
+            ? "Failed"
+            : grp.status === "warning"
+              ? "Warning"
+              : "Passed";
+        return {
+          Check: grp.category,
+          Passed: grp.passed,
+          Failed: grp.failed,
+          Result: result,
+        };
+      });
+      content.innerHTML = renderTable(
+        ["Check", "Passed", "Failed", "Result"],
+        categoryRows,
+        { compact: true }
+      );
+      const detail = document.createElement("details");
+      detail.className = "every-check-detail";
+      const summary = document.createElement("summary");
+      summary.textContent = "Every check in detail";
+      detail.appendChild(summary);
+      const detailContent = document.createElement("div");
+      const detailRows = [];
       for (const grp of p.checklist) {
-        const det = document.createElement("details");
-        det.className = "checklist-group";
-        det.open = false;
-        const summary = document.createElement("summary");
-        summary.innerHTML =
-          `<span>${esc(grp.category)}</span>` +
-          `<span class="checklist-counts"><span>pass: ${grp.passed}, fail: ${grp.failed}, warn: ${grp.warnings}</span></span>`;
-        det.appendChild(summary);
-        const ul = document.createElement("ul");
-        ul.className = "checklist-items";
-        if (grp.checks.length === 0) {
-          ul.innerHTML = `<li class="muted-note">Not needed</li>`;
-        } else {
-          for (const c of grp.checks) {
-            const li = document.createElement("li");
-            li.innerHTML =
-              `<span class="status-badge status-${esc(c.result)}">${esc(statusLabel(c.result))}</span>` +
-              `<span class="mono">L${esc(c.line)}</span>` +
-              `<span>${esc(c.message)}</span>`;
-            ul.appendChild(li);
-          }
+        for (const c of grp.checks) {
+          detailRows.push({
+            Line: `L${c.line}`,
+            Check: c.message,
+            Result: c.result === "warning" ? "Warning" : (c.result === "fail" ? "Failed" : "Passed"),
+          });
         }
-        det.appendChild(ul);
-        content.appendChild(det);
       }
+      detailContent.innerHTML = renderTable(
+        ["Line", "Check", "Result"],
+        detailRows,
+        { compact: true, monoCols: new Set(["Line"]) }
+      );
+      detail.appendChild(detailContent);
+      content.appendChild(detail);
     });
     addDetail(card, "Symbol table", false, (content) => {
-      content.innerHTML = renderSymbolTable(p.symbol_table);
+      content.innerHTML = renderSymbolTable(p.symbol_table, 5);
     });
     addDetail(card, "Annotated tree", false, (content) => {
       if (!p.annotated_ast) {
@@ -1347,16 +1387,17 @@
       p,
       "The annotated AST is executed and printed values are collected.",
       firstError ? `Ghalti (error): line ${firstError.line}` : "Vadhiya! Koi ghalti nahi (no errors)",
-      firstError ? "Execution error" : (outText === "(No output printed)" ? "No output printed" : `Output: ${outText}`)
+      firstError ? "Execution error" : "Program output"
     );
-    if (!firstError) {
-      const result = card.querySelector(".phase-result");
-      result.innerHTML =
-        `<img src="/static/sarson-flower.svg" width="20" height="20" alt="" class="success-flower">` +
-        `<span>Vadhiya! Koi ghalti nahi (no errors)</span>`;
-    }
-    addDetail(card, "Final symbol table", true, (content) => {
-      content.innerHTML = renderSymbolTable(p.symbol_table);
+    const terminalLines = firstError
+      ? [...(p.output || []), `Ghalti (error): line ${firstError.line} - ${firstError.message}`]
+      : (p.output && p.output.length ? p.output : ["(No output printed)"]);
+    card.insertAdjacentHTML(
+      "beforeend",
+      `<div class="output-terminal">${esc(terminalLines.join("\n"))}</div>`
+    );
+    addDetail(card, "Final symbol table", false, (content) => {
+      content.innerHTML = renderSymbolTable(p.symbol_table, 6);
     });
     return card;
   }
