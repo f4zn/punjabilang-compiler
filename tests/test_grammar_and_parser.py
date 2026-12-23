@@ -138,10 +138,10 @@ class TestParsersAndEngine(unittest.TestCase):
     def test_parse_if_else_if_else_and_loop(self) -> None:
         src = (
             "shuru\n"
-            "  rakh ginti s = 0;\n"
-            "  rakh ginti i = 1;\n"
-            "  dohra (i <= 5) { badal s = s + i; badal i = i + 1; }\n"
-            "  vekh (s == 15) { dass s; } warna vekh (s > 10) { dass 1; } warna { dass 0; }\n"
+            "  rakh ginti kul = 0;\n"
+            "  rakh ginti wari = 1;\n"
+            "  dohra (wari <= 5) { badal kul = kul + wari; badal wari = wari + 1; }\n"
+            "  vekh (kul == 15) { dass kul; } warna vekh (kul > 10) { dass 1; } warna { dass 0; }\n"
             "mukao"
         )
         lex = scan(src, self.dfa)

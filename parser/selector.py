@@ -8,6 +8,7 @@ and CLR(1) ranked by conflict freedom, state count, and lookahead simplicity
 from __future__ import annotations
 
 from dataclasses import dataclass
+import time
 from typing import Any
 
 from grammar.first_follow import compute_first_follow
@@ -83,6 +84,13 @@ def get_cache_keys() -> list[str]:
     return list(_PARSER_CACHE.keys())
 
 
+def _lr_table_size(table: LRParserTable) -> int:
+    """Count non-empty ACTION + GOTO entries for an LR parser table."""
+    action_entries = sum(len(row) for row in table.action.values())
+    goto_entries = sum(len(row) for row in table.goto.values())
+    return action_entries + goto_entries
+
+
 def build_and_select_parsers(grammar: Grammar | None = None) -> CachedParserBundle:
     """Build all five parsers from the original grammar and cache by grammar hash."""
     if grammar is None:
@@ -109,23 +117,56 @@ def build_and_select_parsers(grammar: Grammar | None = None) -> CachedParserBund
         ),
     }
 
-    # Build all five parsers from the ORIGINAL grammar.
+    # Build all five parsers from the ORIGINAL grammar, timing each build.
+    t0 = time.perf_counter()
     ll1_orig = build_ll1_table(grammar)
+    ll1_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    t0 = time.perf_counter()
     lr0_auto = build_lr0_automaton(grammar)
+    lr0_auto_ms = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    lr0_table = build_lr0_table(grammar, lr0_auto)
+    lr0_ms = round(lr0_auto_ms + (time.perf_counter() - t0) * 1000.0, 2)
+
+    t0 = time.perf_counter()
+    slr1_table = build_slr1_table(grammar, lr0_auto)
+    slr1_ms = round(lr0_auto_ms + (time.perf_counter() - t0) * 1000.0, 2)
+
+    t0 = time.perf_counter()
     clr1_auto = build_clr1_automaton(grammar)
+    clr1_auto_ms = (time.perf_counter() - t0) * 1000.0
+
+    t0 = time.perf_counter()
+    clr1_table = build_lr1_table(grammar, clr1_auto)
+    clr1_ms = round(clr1_auto_ms + (time.perf_counter() - t0) * 1000.0, 2)
+
+    t0 = time.perf_counter()
     lalr1_auto = merge_clr1_to_lalr1(clr1_auto)
+    lalr1_table = build_lr1_table(grammar, lalr1_auto)
+    lalr1_ms = round(clr1_auto_ms + (time.perf_counter() - t0) * 1000.0, 2)
 
     lr_tables: dict[str, LRParserTable] = {
-        "LR(0)": build_lr0_table(grammar, lr0_auto),
-        "SLR(1)": build_slr1_table(grammar, lr0_auto),
-        "LALR(1)": build_lr1_table(grammar, lalr1_auto),
-        "CLR(1)": build_lr1_table(grammar, clr1_auto),
+        "LR(0)": lr0_table,
+        "SLR(1)": slr1_table,
+        "LALR(1)": lalr1_table,
+        "CLR(1)": clr1_table,
+    }
+    build_times_ms: dict[str, float] = {
+        "LR(0)": lr0_ms,
+        "SLR(1)": slr1_ms,
+        "LALR(1)": lalr1_ms,
+        "CLR(1)": clr1_ms,
     }
 
     comparison: list[dict[str, Any]] = [
         {
             "parser": "LL(1)",
-            "states": ll1_orig["states"],
+            "states": "-",
+            "table_size": f"{len(ll1_orig['non_terminals'])} rows",
+            "build_time_ms": ll1_ms,
+            "parse_steps": "-",
             "conflicts": ll1_orig["conflict_count"],
             "conflict_free": ll1_orig["is_conflict_free"],
             "reason": (
@@ -148,6 +189,9 @@ def build_and_select_parsers(grammar: Grammar | None = None) -> CachedParserBund
             {
                 "parser": name,
                 "states": tbl.state_count,
+                "table_size": _lr_table_size(tbl),
+                "build_time_ms": build_times_ms[name],
+                "parse_steps": "-",
                 "conflicts": len(tbl.conflicts),
                 "conflict_free": tbl.is_conflict_free,
                 "reason": reason,
@@ -162,7 +206,7 @@ def build_and_select_parsers(grammar: Grammar | None = None) -> CachedParserBund
 
     candidates.sort(
         key=lambda row: (
-            row["states"],
+            0 if row["states"] == "-" else int(row["states"]),
             LOOKAHEAD_SIMPLICITY[row["parser"]],
         )
     )

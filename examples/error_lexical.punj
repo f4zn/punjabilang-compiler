@@ -1,0 +1,6 @@
+shuru
+  // Lexical errors: badnum, illegal char, unclosed string
+  rakh ginti a = 9abc;
+  rakh ginti b = @;
+  rakh lafz s = "unclosed
+mukao

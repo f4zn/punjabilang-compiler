@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PunjabiLang Compiler Front-End</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Fixed Left Pane -->
+    <aside class="left-pane" aria-label="Code editor and output">
+      <header class="brand-bar">
+        <h1>PunjabiLang</h1>
+        <span class="brand-sub">Compiler Front-End</span>
+      </header>
+
+      <div class="control-row">
+        <label for="example-select" class="sr-only">Example program</label>
+        <select id="example-select" title="Choose a .punj example"></select>
+        <button id="run-btn" type="button" class="btn-primary">Run (Ctrl+Enter)</button>
+      </div>
+
+      <section class="editor-section" aria-label="Source code editor">
+        <div class="panel-label">Source Code (.punj)</div>
+        <div class="editor-wrap">
+          <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+          <div class="editor-stage">
+            <pre id="editor-highlight" class="editor-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="code-editor"
+              class="editor-input"
+              spellcheck="false"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              aria-label="PunjabiLang code editor"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="output-section" aria-label="Program output">
+        <div class="panel-label">Program Output</div>
+        <pre id="output-box" class="output-box">(No output yet)</pre>
+      </section>
+
+      <section class="diagnostics-section" aria-label="Errors and warnings">
+        <div class="panel-label">
+          Errors &amp; Warnings
+          <span id="diag-summary" class="diag-summary"></span>
+        </div>
+        <div id="diagnostics-list" class="diagnostics-list">
+          <div class="muted-note">No errors or warnings.</div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Scrolling Right Pane -->
+    <main id="right-pane" class="right-pane" aria-label="Compiler phases">
+      <nav id="progress-bar" class="progress-bar" aria-label="Phase progress">
+        <!-- Populated by app.js -->
+      </nav>
+
+      <div id="phases-container" class="phases-container">
+        <div class="loading-banner">Loading compiler front-end…</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/vendor/viz-standalone.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

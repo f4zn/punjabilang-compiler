@@ -1,0 +1,6 @@
+shuru
+  // Runtime error: division by a variable holding 0
+  rakh ginti kul = 100;
+  rakh ginti wari = 0;
+  dass kul / wari;
+mukao

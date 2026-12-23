@@ -27,7 +27,7 @@ from core.ast_nodes import (
     StmtNode,
     UnaryOpNode,
 )
-from core.errors import make_diagnostic
+from core.errors import get_source_line, make_diagnostic
 from core.symbol_table import (
     PHASE_STATUS_SYNTAX,
     SymbolTableRow,
@@ -177,6 +177,8 @@ def _lower_stmt(node: ParseTreeNode) -> StmtNode:
             declared_type=type_node.symbol,
             name=id_tok.lexeme or "",
             initializer=expr,
+            name_line=id_tok.line or kw.line or 1,
+            name_column=id_tok.column or kw.column or 1,
         )
     if sym == "Assign":
         kw = child.children[0]
@@ -187,6 +189,8 @@ def _lower_stmt(node: ParseTreeNode) -> StmtNode:
             column=kw.column or 1,
             name=id_tok.lexeme or "",
             value=expr,
+            name_line=id_tok.line or kw.line or 1,
+            name_column=id_tok.column or kw.column or 1,
         )
     if sym == "Print":
         kw = child.children[0]
@@ -311,6 +315,33 @@ def _eof_position(source: str, tokens: list[dict[str, Any]]) -> tuple[int, int]:
     return last["line"], last["column"] + len(last["lexeme"])
 
 
+def count_parse_steps(
+    tokens: list[dict[str, Any]],
+    table: LRParserTable,
+) -> int:
+    """Run table silently and return the number of shift/reduce/accept/error steps."""
+    stream = list(tokens) + [{"token_type": EOF}]
+    state_stack: list[int] = [0]
+    pos = 0
+    steps = 0
+    while True:
+        steps += 1
+        act = table.action.get(state_stack[-1], {}).get(stream[pos]["token_type"])
+        if act is None or act == "acc":
+            return steps
+        if act.startswith("s"):
+            state_stack.append(int(act[1:]))
+            pos += 1
+            continue
+        if act.startswith("r"):
+            prod = table.aug_prods[int(act[1:])]
+            for _ in range(len(prod.rhs)):
+                state_stack.pop()
+            state_stack.append(table.goto[state_stack[-1]][prod.lhs])
+            continue
+        return steps
+
+
 def parse_tokens(
     tokens: list[dict[str, Any]],
     source: str,
@@ -376,6 +407,22 @@ def parse_tokens(
                 else f"'{lookahead_tok['lexeme']}'"
             )
             exp_desc = ", ".join(expected) if expected else "none"
+            hint: dict[str, Any] | None = None
+            if ";" in expected and pos > 0:
+                prev_tok = stream[pos - 1]
+                if lookahead_tok["line"] > prev_tok["line"]:
+                    hint_line = prev_tok["line"]
+                    hint_col = prev_tok["column"] + len(prev_tok["lexeme"])
+                    hint = {
+                        "message": (
+                            f"Missing ; after '{prev_tok['lexeme']}' "
+                            f"on line {hint_line}"
+                        ),
+                        "line": hint_line,
+                        "column": hint_col,
+                        "source_line": get_source_line(source, hint_line),
+                        "pointer": " " * max(hint_col - 1, 0) + "^",
+                    }
             errors.append(
                 make_diagnostic(
                     "Syntax",
@@ -384,6 +431,7 @@ def parse_tokens(
                     f"Unexpected {found_desc}; expected one of: {exp_desc}.",
                     source,
                     expected=expected,
+                    hint=hint,
                 )
             )
             break

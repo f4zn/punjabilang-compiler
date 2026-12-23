@@ -1,0 +1,8 @@
+shuru
+  // Chai te Naan bill split
+  rakh ashari chai = 150.0;
+  rakh ashari naan = 80.0;
+  rakh ginti dost = 4;
+  rakh ashari hissa = (chai + naan) / dost;
+  dass hissa;
+mukao

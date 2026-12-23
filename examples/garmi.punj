@@ -1,0 +1,6 @@
+shuru
+  // Celsius to Fahrenheit
+  rakh ashari c = 25.0;
+  rakh ashari f = c * 1.8 + 32;
+  dass f;
+mukao

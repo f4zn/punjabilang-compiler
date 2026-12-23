@@ -1,0 +1,9 @@
+shuru
+  rakh ginti x = 5;
+  rakh ginti x = 6;
+  rakh ginti y = 2.5;
+  rakh lafz naam = "Ali";
+  dass nam;
+  vekh (x) { ruk; }
+  dass x / 0;
+mukao

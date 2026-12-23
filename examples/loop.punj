@@ -1,0 +1,12 @@
+shuru
+  // Loop: 1 ton 5 tak jama
+  rakh ginti kul = 0;
+  rakh ginti wari = 1;
+  dohra (wari <= 5) {
+    rakh ginti dugna = wari * 2;
+    badal kul = kul + dugna;
+    badal wari = wari + 1;
+  }
+  dass kul;
+  dass kul / 4;
+mukao

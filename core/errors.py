@@ -24,6 +24,7 @@ class CompilerError:
     expected: list[str] | None = None
     suggestion: str | None = None
     severity: str = "error"
+    hint: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable dictionary representation."""
@@ -37,6 +38,7 @@ class CompilerError:
             "pointer": self.pointer,
             "expected": self.expected,
             "suggestion": self.suggestion,
+            "hint": self.hint,
         }
 
     def format_text(self) -> str:
@@ -45,6 +47,8 @@ class CompilerError:
         lines = [header, f"  {self.source_line}", f"  {self.pointer}"]
         if self.expected:
             lines.append(f"  Expected: {', '.join(self.expected)}")
+        if self.hint:
+            lines.append(f"  Hint: {self.hint['message']}")
         if self.suggestion:
             lines.append(f"  Did you mean '{self.suggestion}'?")
         return "\n".join(lines)
@@ -69,6 +73,7 @@ def make_diagnostic(
     expected: list[str] | None = None,
     suggestion: str | None = None,
     severity: str = "error",
+    hint: dict[str, Any] | None = None,
 ) -> CompilerError:
     """Build a CompilerError with the matching source line and ^ pointer."""
     source_line = get_source_line(source, line)
@@ -83,6 +88,7 @@ def make_diagnostic(
         expected=expected,
         suggestion=suggestion,
         severity=severity,
+        hint=hint,
     )
 
 

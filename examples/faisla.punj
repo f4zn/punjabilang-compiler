@@ -1,0 +1,11 @@
+shuru
+  // vekh / warna vekh / warna branching
+  rakh ginti number = 30;
+  vekh (number > 20) {
+    dass "wadda";
+  } warna vekh (number == 20) {
+    dass "barabar";
+  } warna {
+    dass "chota";
+  }
+mukao

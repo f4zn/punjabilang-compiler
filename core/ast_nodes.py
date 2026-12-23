@@ -95,6 +95,8 @@ class DeclNode(StmtNode):
     declared_type: str = ""
     name: str = ""
     initializer: ExprNode | None = None
+    name_line: int = 0
+    name_column: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -103,6 +105,8 @@ class DeclNode(StmtNode):
             "name": self.name,
             "line": self.line,
             "column": self.column,
+            "name_line": self.name_line or self.line,
+            "name_column": self.name_column or self.column,
             "data_type": self.data_type,
             "initializer": self.initializer.to_dict() if self.initializer else None,
         }
@@ -114,6 +118,8 @@ class AssignNode(StmtNode):
 
     name: str = ""
     value: ExprNode | None = None
+    name_line: int = 0
+    name_column: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -121,6 +127,8 @@ class AssignNode(StmtNode):
             "name": self.name,
             "line": self.line,
             "column": self.column,
+            "name_line": self.name_line or self.line,
+            "name_column": self.name_column or self.column,
             "data_type": self.data_type,
             "value": self.value.to_dict() if self.value else None,
         }
