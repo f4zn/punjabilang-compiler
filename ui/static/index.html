@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=3.5" />
+  <link rel="stylesheet" href="/static/style.css?v=4.5" />
 </head>
 <body>
   <div class="top-strip" aria-hidden="true"></div>
@@ -27,6 +27,7 @@
       <button id="run-btn" type="button" class="btn-primary">Chalao (run)</button>
     </div>
   </header>
+  <nav id="progress-bar" class="progress-bar" aria-label="Phase progress"></nav>
   <div class="app-shell">
     <aside class="left-pane" aria-label="Code editor and output">
       <section class="editor-section" aria-label="Source code editor">
@@ -66,10 +67,6 @@
 
     <!-- Scrolling Right Pane -->
     <main id="right-pane" class="right-pane" aria-label="Compiler phases">
-      <nav id="progress-bar" class="progress-bar" aria-label="Phase progress">
-        <!-- Populated by app.js -->
-      </nav>
-
       <div id="phases-container" class="phases-container">
         <div class="loading-banner">Loading compiler front-end…</div>
       </div>
@@ -81,6 +78,6 @@
   </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=3.5"></script>
+  <script src="/static/app.js?v=4.5"></script>
 </body>
 </html>

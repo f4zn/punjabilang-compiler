@@ -34,6 +34,56 @@ class TestNoForbiddenImportsFull(unittest.TestCase):
 
 
 class TestRequiredPrograms(unittest.TestCase):
+    def test_first_seen_is_identifier_position_in_all_snapshots(self) -> None:
+        src = "shuru\n  rakh ginti kul = 10;\n  dass kul;\nmukao"
+        res = run_program(src)
+        for phase_index in (0, 3, 4, 5):
+            row = next(
+                r
+                for r in res["phases"][phase_index]["symbol_table"]["rows"]
+                if r["Symbol"] == "kul"
+            )
+            self.assertEqual(row["First Seen"], "Line 2, Col 14")
+
+    def test_empty_checklist_category_is_not_needed(self) -> None:
+        src = "shuru dass 1; mukao"
+        res = run_program(src)
+        control_flow = next(
+            group
+            for group in res["phases"][4]["checklist"]
+            if group["category"] == "Control Flow"
+        )
+        self.assertEqual(control_flow["status"], "not_needed")
+        self.assertEqual(control_flow["total"], 0)
+
+    def test_badal_targets_are_counted_as_scoping_checks(self) -> None:
+        src = (
+            "shuru\n"
+            "  rakh ginti kul = 0;\n"
+            "  rakh ginti wari = 1;\n"
+            "  badal kul = kul + wari;\n"
+            "  badal wari = wari + 1;\n"
+            "mukao"
+        )
+        res = run_program(src)
+        decl = next(
+            group
+            for group in res["phases"][4]["checklist"]
+            if group["category"] == "Declarations & Scoping"
+        )
+        badal_checks = [
+            check
+            for check in decl["checks"]
+            if check["message"].startswith("Target '")
+        ]
+        self.assertEqual(len(badal_checks), 2)
+
+    def test_scope_example_prints_shadowed_then_outer_value(self) -> None:
+        scope_path = Path(__file__).resolve().parent.parent / "examples" / "scope.punj"
+        res = run_program(scope_path.read_text(encoding="utf-8"))
+        self.assertEqual(res["overall_status"], "passed")
+        self.assertEqual(res["output"], ["20", "10"])
+
     def test_celsius_to_fahrenheit_prints_77_0(self) -> None:
         src = "shuru dass 25.0 * 1.8 + 32; mukao"
         res = run_program(src)
@@ -88,6 +138,17 @@ class TestRequiredPrograms(unittest.TestCase):
 
 
 class TestRequiredErrorsAndEdgeCases(unittest.TestCase):
+    def test_duplicate_declaration_error_points_at_identifier(self) -> None:
+        src = (
+            "shuru\n"
+            "  rakh ginti x = 5;\n"
+            "  rakh ginti x = 6;\n"
+            "mukao"
+        )
+        res = run_program(src)
+        dup = next(error for error in res["errors"] if "Duplicate" in error["message"])
+        self.assertEqual((dup["line"], dup["column"]), (3, 14))
+
     def test_lexical_error_9abc_stops_at_phase_1(self) -> None:
         res = run_program("shuru rakh ginti x = 9abc; mukao")
         self.assertEqual(res["failed_phase"], 1)

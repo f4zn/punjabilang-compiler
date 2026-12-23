@@ -1,8 +1,7 @@
 shuru
-  // Block scope and shadowing
   rakh ginti kul = 10;
   {
-    rakh ginti kul = kul + 5;
+    rakh ginti kul = 20;
     dass kul;
   }
   dass kul;

@@ -375,7 +375,12 @@
         }
         requestAnimationFrame(() => {
           scale = 1;
-          tx = 16;
+          const vw = viewport.clientWidth || 700;
+          const vh = viewport.clientHeight || 520;
+          const bb = svgEl.getBBox ? svgEl.getBBox() : { width: svgEl.clientWidth, height: svgEl.clientHeight };
+          const w = bb.width || parseFloat(svgEl.getAttribute("width")) || 400;
+          const h = bb.height || parseFloat(svgEl.getAttribute("height")) || 300;
+          tx = Math.max(16, (vw - w) / 2);
           ty = 16;
           applyTransform();
         });
@@ -389,10 +394,10 @@
 
   /* ---------- DOT Builders ---------- */
   function dotTheme() {
-    const light = document.documentElement.dataset.theme === "light";
-    return light
-      ? { bg:"#ffffff", panel:"#f8f6f7", text:"#222222", muted:"#5f5a63", line:"#e2dde0", accent:"#8e1b4b", type:"#8f5400", value:"#2f6b2a", visited:"#fff6d6", failed:"#fdecea", failedLine:"#c62828", passed:"#1e7a3c" }
-      : { bg:"#1b1a1f", panel:"#232128", text:"#eceaee", muted:"#aba6b3", line:"#383440", accent:"#f2689a", type:"#f5b25e", value:"#93cc78", visited:"#4a4030", failed:"#3a2528", failedLine:"#ff7b72", passed:"#7fcb88" };
+    return { bg:"#ffffff", panel:"#ffffff", text:"#000000", muted:"#000000", line:"#000000", accent:"#000000", type:"#000000", value:"#000000", visited:"#FFF3B0", failed:"#ffffff", failedLine:"#000000", passed:"#ffffff" };
+  }
+  function dotLabelLines(lines) {
+    return lines.map((line) => escDot(String(line))).join("\\n");
   }
   function buildLexerDfaDot(dfa, usedOnly = false, usage = null) {
     const c = dotTheme();
@@ -401,25 +406,39 @@
     const showState = (sid) => !usedOnly || usedStates.has(sid);
     const labelMap = {
       LETTER: "letter", DIGIT: "digit", DOT: ".", QUOTE: '"', SLASH: "/",
-      NEWLINE: "\\n", WS: "space", EQ: "=", BANG: "!", LT: "<", GT: ">",
+      NEWLINE: "newline", WS: "space", EQ: "=", BANG: "!", LT: "<", GT: ">",
       AMP: "&", PIPE: "|", PLUS: "+", MINUS: "-", STAR: "*", PERCENT: "%",
       LPAREN: "(", RPAREN: ")", LBRACE: "{", RBRACE: "}", SEMI: ";",
     };
     const displayLabels = (labels) => {
-      if (labels.length > 4) return `${labels.length} classes`;
-      return labels.map((label) => labelMap[label] || label).join(", ");
+      if (labels.includes("NEWLINE") && labels.includes("WS")) {
+        const others = labels.filter((label) => label !== "NEWLINE" && label !== "WS");
+        return ["newline, space", ...others.map((label) => labelMap[label] || label)].join(", ");
+      }
+      if (labels.length > 4) return "any except newline";
+      if (labels.includes("NEWLINE")) {
+        const others = labels.filter((label) => label !== "NEWLINE");
+        return ["newline", ...others.map((label) => labelMap[label] || label)].join(", ");
+      }
+      if (labels.length === 1) return `"${labelMap[labels[0]] || labels[0]}"`;
+      return labels.map((label) => `"${labelMap[label] || label}"`).join(", ");
     };
     const lines = [
       "digraph LexerDFA {",
       '  rankdir=LR;',
-      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=circle, color="${c.line}", penwidth=1.5];`,
-      `  edge [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", color="${c.line}"];`,
+      `  graph [pad="0.17", nodesep="0.20", ranksep="0.25"];`,
+      `  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=circle, color="#000000", penwidth=1.3];`,
+      `  edge [fontname="Courier", fontsize=14, fontcolor="#000000", color="#000000", penwidth=1.3];`,
       '  __start [shape=point, width=0.12];',
       `  __start -> S${dfa.start_state};`,
     ];
     for (const st of dfa.states) {
       if (!showState(st.state)) continue;
-      const label = `S${st.state}`;
+      const label = dotLabelLines(
+        st.is_accepting
+          ? [`S${st.state}`, st.accepts || ""]
+          : [`S${st.state}`]
+      );
       let shape = st.is_accepting ? "doublecircle" : "circle";
       let fill = c.bg;
       let color = c.line;
@@ -434,7 +453,7 @@
         color = c.line;
       }
       lines.push(
-        `  S${st.state} [shape=${shape}, fixedsize=true, width=0.72, height=0.72, style=filled, fillcolor="${fill}", color="${color}", label="${escDot(label)}", xlabel="${escDot(st.is_accepting ? (st.accepts || "") : "")}"];`
+        `  S${st.state} [shape=${shape}, fixedsize=true, width=1.05, height=1.05, style=filled, fillcolor="#ffffff", color="#000000", penwidth=1.3, label="${label}"];`
       );
     }
     for (const edge of dfa.edges) {
@@ -448,7 +467,7 @@
     return lines.join("\n");
   }
 
-  function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly, usedEdges = null) {
+  function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly, usedEdges = null, currentStepState = "I0") {
     const c = dotTheme();
     const showSet = new Set();
     for (const st of automaton.states) {
@@ -459,8 +478,9 @@
     const lines = [
       "digraph LRDFA {",
       "  rankdir=LR;",
-      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=box, style="rounded,filled", margin="0.14,0.08"];`,
-      `  edge [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", color="${c.line}"];`,
+      `  graph [pad="0.17", nodesep="0.20", ranksep="0.25"];`,
+      `  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=box, style="rounded,filled", margin="0.14,0.08", color="#000000", penwidth=1.3];`,
+      `  edge [fontname="Courier", fontsize=14, fontcolor="#000000", color="#000000", penwidth=1.3];`,
       '  __start [shape=point, width=0.12];',
     ];
     if (showSet.has("I0")) {
@@ -468,33 +488,33 @@
     }
     for (const st of automaton.states) {
       if (!showSet.has(st.label)) continue;
-      let fill = c.bg;
-      let color = c.line;
+      let fill = "#ffffff";
+      let color = "#000000";
       let pen = "1.2";
-      if (errorState && st.label === errorState) {
-        fill = c.failed;
-        color = c.failedLine;
-        pen = "2.5";
-      } else if (visitedSet.has(st.label)) {
-        fill = c.visited;
-        color = c.accent;
-        pen = "2.2";
+      if (st.label === currentStepState) {
+        fill = "#FFF3B0";
+        pen = "1.3";
       }
-      const accepting = st.items.some((item) => item.includes("' -> ") && item.includes("•"));
+      const accepting = st.label === "I1";
       const peripheries = accepting ? ", peripheries=2" : "";
       lines.push(
         `  ${st.label} [fillcolor="${fill}", color="${color}", penwidth=${pen}${peripheries}, label="${escDot(st.label)}"];`
       );
     }
-    for (const edge of automaton.edges) {
-      if (!showSet.has(edge.from) || !showSet.has(edge.to)) continue;
-      if (visitedOnly && usedEdges) {
-        if (!usedEdges.edges.has(`${edge.from}->${edge.to}|${edge.symbol}`) &&
-            !usedEdges.edges.has(`${edge.from}->${edge.to}`)) continue;
+    if (visitedOnly && usedEdges) {
+      for (const edge of usedEdges.edgeRows) {
+        if (!showSet.has(edge.from) || !showSet.has(edge.to)) continue;
+        lines.push(
+          `  ${edge.from} -> ${edge.to} [label="${escDot(edge.symbol)}"];`
+        );
       }
-      lines.push(
-        `  ${edge.from} -> ${edge.to} [label="${escDot(edge.symbol)}"];`
-      );
+    } else {
+      for (const edge of automaton.edges) {
+        if (!showSet.has(edge.from) || !showSet.has(edge.to)) continue;
+        lines.push(
+          `  ${edge.from} -> ${edge.to} [label="${escDot(edge.symbol)}"];`
+        );
+      }
     }
     lines.push("}");
     return lines.join("\n");
@@ -506,22 +526,22 @@
     const lines = [
       "digraph ParseTree {",
       "  rankdir=TB;",
-      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=box, style="rounded,filled", fillcolor="${c.bg}", color="${c.line}"];`,
-      `  edge [color="${c.line}", fontcolor="${c.text}", arrowhead=none];`,
+      `  graph [pad="0.17", nodesep="0.20", ranksep="0.25"];`,
+      `  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#000000", penwidth=1.3];`,
+      `  edge [color="#000000", fontcolor="#000000", penwidth=1.3, arrowhead=none];`,
     ];
     function walk(node) {
       const id = `pt${counter++}`;
       if (node.is_terminal) {
-        const lbl =
-          node.lexeme && node.lexeme !== node.symbol
-            ? `${node.symbol}\n${node.lexeme}`
-            : node.symbol;
+        const lblLines = node.lexeme && node.lexeme !== node.symbol
+          ? [node.symbol, node.lexeme]
+          : [node.symbol];
         lines.push(
-          `  ${id} [fillcolor="${c.panel}", color="${c.accent}", fontcolor="${c.text}", label="${escDot(lbl)}"];`
+          `  ${id} [fillcolor="#ffffff", color="#000000", fontcolor="#000000", label="${dotLabelLines(lblLines)}"];`
         );
       } else {
-        const lbl = node.children.length === 0 ? `${node.symbol}\nε` : node.symbol;
-        lines.push(`  ${id} [fillcolor="${c.panel}", fontcolor="${c.text}", label="${escDot(lbl)}"];`);
+        const lblLines = node.children.length === 0 ? [node.symbol, "ε"] : [node.symbol];
+        lines.push(`  ${id} [fillcolor="#ffffff", color="#000000", fontcolor="#000000", label="${dotLabelLines(lblLines)}"];`);
         for (const ch of node.children) {
           const cid = walk(ch);
           lines.push(`  ${id} -> ${cid};`);
@@ -540,38 +560,49 @@
     const lines = [
       "digraph AST {",
       "  rankdir=TB;",
-      `  node [fontname="JetBrains Mono", fontsize=14, fontcolor="${c.text}", shape=box, style="rounded,filled", fillcolor="${c.bg}", color="${c.line}"];`,
-      `  edge [color="${c.line}", fontcolor="${c.text}", arrowhead=vee];`,
+      `  graph [pad="0.17", nodesep="0.20", ranksep="0.25"];`,
+      `  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#000000", penwidth=1.3];`,
+      `  edge [color="#000000", fontcolor="#000000", penwidth=1.3, arrowhead=vee];`,
     ];
     function walk(node) {
       const id = `a${counter++}`;
       const k = node.kind;
-      let lbl = k;
+      let lblLines = [k];
       let fill = c.bg;
       let color = c.line;
 
-      if (k === "Decl") lbl = `Decl: ${node.declared_type} ${node.name}`;
-      else if (k === "Assign") lbl = `Assign: ${node.name}`;
-      else if (k === "BinaryOp") lbl = node.operator;
-      else if (k === "UnaryOp") lbl = `Unary: ${node.operator}`;
-      else if (k === "Identifier") lbl = node.name;
-      else if (k === "Literal") lbl = String(node.raw_lexeme || node.value);
-      else if (k === "Break") lbl = "ruk (break)";
+      if (k === "Decl") lblLines = [`Decl: ${node.declared_type} ${node.name}`];
+      else if (k === "Assign") lblLines = [`Assign: ${node.name}`];
+      else if (k === "BinaryOp") lblLines = [node.operator];
+      else if (k === "UnaryOp") lblLines = [`Unary: ${node.operator}`];
+      else if (k === "Identifier") lblLines = [node.name];
+      else if (k === "Literal") lblLines = [String(node.raw_lexeme || node.value)];
+      else if (k === "Break") lblLines = ["ruk (break)"];
+      else if (k === "Print") lblLines = ["Print"];
 
       if (annotated && node.data_type) {
-        lbl += `\n[${node.data_type}]`;
+        if (k === "Literal" || k === "BinaryOp" || k === "UnaryOp") {
+          const main = k === "Literal"
+            ? String(node.raw_lexeme || node.value)
+            : k === "BinaryOp"
+              ? node.operator
+              : `Unary: ${node.operator}`;
+          lblLines = [`${main} [${node.data_type}]`];
+        } else {
+          lblLines.push(`[${node.data_type}]`);
+        }
         if (node.data_type === "error") {
-          fill = c.failed;
-          color = c.failedLine;
+          fill = "#ffffff";
+          color = "#000000";
         } else if (node.scope) {
-          lbl += `\n${node.scope}`;
-          fill = c.panel;
-          color = c.line;
+          lblLines.push(node.scope);
+          fill = "#ffffff";
+          color = "#000000";
         } else if (node.data_type !== "void") {
-          fill = c.tint;
+          fill = "#ffffff";
         }
       }
-      lines.push(`  ${id} [fillcolor="${fill}", color="${color}", label="${escDot(lbl)}"];`);
+      lines.push(`  ${id} [fillcolor="${fill}", color="${color}", fontcolor="#000000", label="${dotLabelLines(lblLines)}"];`);
 
       const children = [];
       if (node.statements) children.push(...node.statements);
@@ -668,8 +699,9 @@
       if (!reached) btn.disabled = true;
       btn.className = `step-pill status-${esc(effectiveStatus)}`;
       const tabMark = !reached ? "!" : (p.status === "failed" ? "✕" : "");
+      const tabName = p.phase === 6 ? "Output" : p.name;
       btn.innerHTML =
-        `<span class="step-name">${esc(p.name)}${tabMark ? ` <span class="step-status">${tabMark}</span>` : ""}</span>`;
+        `<span class="step-name">${esc(tabName)}${tabMark ? ` <span class="step-status">${tabMark}</span>` : ""}</span>`;
       if (p.phase === activePhase) btn.classList.add("active-tab");
       btn.addEventListener("click", () => setActivePhase(p.phase));
       elProgress.appendChild(btn);
@@ -686,9 +718,16 @@
     card.id = `phase-${phaseObj.phase}`;
     card.className = "phase-card";
     card.innerHTML =
+      `<div class="phase-heading-row"><div class="phase-heading-copy">` +
       `<p class="phase-intro">${esc(sentence)}</p>` +
       `<div class="phase-result" role="heading" aria-level="2">${esc(result)}</div>` +
-      `<p class="phase-support">${esc(support)}</p>`;
+      `<p class="phase-support">${esc(support)}</p></div>` +
+      `<button id="open-all-details" class="open-all-button" type="button">Open all</button></div>`;
+    const openAll = card.querySelector("#open-all-details");
+    openAll.addEventListener("click", () => {
+      openAllChoice = !openAllChoice;
+      syncOpenAllChoice();
+    });
     return card;
   }
 
@@ -731,7 +770,7 @@
     });
     const openAllBtn = document.getElementById("open-all-details");
     if (openAllBtn) {
-      openAllBtn.textContent = openAllChoice ? "Close details" : "Open all details";
+      openAllBtn.textContent = openAllChoice ? "Close all" : "Open all";
       openAllBtn.setAttribute("aria-pressed", openAllChoice ? "true" : "false");
     }
   }
@@ -741,6 +780,7 @@
     syncOpenAllChoice();
     renderProgressBar(lastRun ? lastRun.progress : []);
     renderPhaseNavigation();
+    elPhases.scrollTo({ top: 0, behavior: "smooth" });
     const activeTab = elProgress.querySelector(".active-tab");
     if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
@@ -748,30 +788,28 @@
   function renderPhaseNavigation() {
     const existing = document.getElementById("phase-navigation");
     if (existing) existing.remove();
+    const activeCard = document.getElementById(`phase-${activePhase}`);
+    if (!activeCard) return;
     const nav = document.createElement("div");
     nav.id = "phase-navigation";
     nav.className = "phase-navigation";
     const prev = document.createElement("button");
     prev.type = "button";
-    prev.textContent = "Pichhe (back)";
+    prev.className = "bottom-prev";
+    prev.textContent = "← Pichhe";
     prev.disabled = activePhase <= 1;
+    prev.hidden = activePhase <= 1;
     prev.addEventListener("click", () => setActivePhase(activePhase - 1));
-    const openAll = document.createElement("button");
-    openAll.id = "open-all-details";
-    openAll.type = "button";
-    openAll.textContent = openAllChoice ? "Close details" : "Open all details";
-    openAll.addEventListener("click", () => {
-      openAllChoice = !openAllChoice;
-      syncOpenAllChoice();
-    });
     const next = document.createElement("button");
     next.type = "button";
-    next.textContent = "Agge (next)";
+    next.className = "bottom-next";
+    next.textContent = "Agge →";
     const reachedCount = getReachedCount();
     next.disabled = activePhase >= reachedCount;
     next.addEventListener("click", () => setActivePhase(activePhase + 1));
-    nav.append(prev, openAll, next);
-    elPhases.before(nav);
+    next.hidden = activePhase >= reachedCount;
+    nav.append(prev, next);
+    activeCard.appendChild(nav);
   }
 
   function renderInlineErrors(errors) {
@@ -936,10 +974,30 @@
     const visitedSet = new Set(visitedArr);
     const errorState =
       p4 && selectedLrParser === p.winner ? p4.error_state : null;
-    const parseStates = (p4 && p4.steps ? p4.steps : []).map((step) => {
-      const nums = (step.stack.match(/I\d+/g) || []);
-      return nums.length ? nums[nums.length - 1] : "I0";
-    });
+    const parseStates = [];
+    const traceEdges = [];
+    const traceEdgeKeys = new Set();
+    const traceStates = new Set(["I0"]);
+    for (const step of (p4 && p4.steps ? p4.steps : [])) {
+      const parts = step.stack.trim().split(/\s+/);
+      const states = parts.filter((part) => /^I\d+$/.test(part));
+      const current = states.length ? states[states.length - 1] : "I0";
+      parseStates.push(current);
+      traceStates.add(current);
+      for (let i = 0; i < parts.length - 2; i++) {
+        const from = parts[i];
+        const symbol = parts[i + 1];
+        const to = parts[i + 2];
+        if (!/^I\d+$/.test(from) || !/^I\d+$/.test(to)) continue;
+        traceStates.add(from);
+        traceStates.add(to);
+        const key = `${from}|${symbol}|${to}`;
+        if (!traceEdgeKeys.has(key)) {
+          traceEdgeKeys.add(key);
+          traceEdges.push({ from, symbol, to });
+        }
+      }
+    }
 
     const selectEl = document.createElement("select");
     selectEl.setAttribute("aria-label", "Select LR parser automaton");
@@ -957,7 +1015,9 @@
     });
 
     const heading = document.createElement("h3");
-    heading.textContent = `${selectedLrParser} Automaton (${auto.state_count} states)`;
+    let lrUsedOnly = !lrShowAll;
+    const usedStateCount = lrUsedOnly && traceStates.size ? traceStates.size : auto.state_count;
+    heading.textContent = `${selectedLrParser} parser. Showing ${usedStateCount} of ${auto.state_count} states`;
     container.appendChild(heading);
 
     if (auto.state_count > 150) {
@@ -1004,7 +1064,6 @@
     }
 
     const canFilterVisited = visitedSet.size > 0;
-    let lrUsedOnly = !lrShowAll;
     const lrSwitch = document.createElement("select");
     lrSwitch.setAttribute("aria-label", "LR DFA view");
     lrSwitch.innerHTML =
@@ -1020,13 +1079,15 @@
     const stepIndex = { value: 0 };
     const stepControls = document.createElement("span");
     stepControls.className = "lr-step-controls";
+    const stepStatus = document.createElement("span");
+    stepStatus.className = "lr-step-status";
     const prevStep = document.createElement("button");
     prevStep.type = "button";
     prevStep.textContent = "Previous step";
     const nextStep = document.createElement("button");
     nextStep.type = "button";
     nextStep.textContent = "Next step";
-    stepControls.append(prevStep, nextStep);
+    stepControls.append(stepStatus, prevStep, nextStep);
 
     const inspector = document.createElement("div");
     inspector.className = "state-inspector";
@@ -1066,16 +1127,13 @@
     } else {
       inspector.textContent = "Click any state node above to inspect its LR items.";
     }
-    const usedEdges = { states: new Set(), edges: new Set() };
-    if (parseStates.length) usedEdges.states.add(parseStates[0] || "I0");
-    for (let i = 0; i < parseStates.length - 1; i++) {
-      const from = parseStates[i];
-      const to = parseStates[i + 1];
-      if (from) usedEdges.states.add(from);
-      if (to) usedEdges.states.add(to);
-      usedEdges.edges.add(`${from}->${to}`);
-    }
-    const dot = buildLrDfaDot(auto, visitedSet, errorState, lrUsedOnly && canFilterVisited, usedEdges);
+    const usedEdges = {
+      states: traceStates,
+      edges: new Set(traceEdges.map((edge) => `${edge.from}->${edge.to}|${edge.symbol}`)),
+      edgeRows: traceEdges,
+    };
+    const initialStepState = parseStates.length ? parseStates[0] : "I0";
+    const dot = buildLrDfaDot(auto, visitedSet, errorState, lrUsedOnly && canFilterVisited, usedEdges, initialStepState);
     const box = createDiagramBox(`${selectedLrParser} LR DFA`, dot, {
       searchPlaceholder: "Search state (e.g. I47)…",
       extraControls: [selectEl, lrSwitch, stepControls],
@@ -1094,16 +1152,27 @@
       stepIndex.value = Math.max(0, Math.min(p4.steps.length - 1, index));
       const step = p4.steps[stepIndex.value];
       const state = parseStates[stepIndex.value] || "I0";
+      stepStatus.textContent = `Step ${stepIndex.value + 1} of ${p4.steps.length} - ${step.action}`;
+      prevStep.disabled = stepIndex.value === 0;
+      nextStep.disabled = stepIndex.value >= p4.steps.length - 1;
       inspector.textContent =
-        `Step ${step.step}\nState ${state}\nStack: ${step.stack}\nAction: ${step.action}`;
+        `State ${state}\nStack: ${step.stack}\nAction: ${step.action}`;
       document.querySelectorAll("g.node").forEach((node) => {
         const key = node.querySelector("title")?.textContent || "";
         node.classList.toggle("selected-node", key === state);
+        node.style.opacity = key === state ? "1" : "1";
       });
       showInspector(state);
+      const node = [...document.querySelectorAll("g.node")].find((item) =>
+        item.querySelector("title")?.textContent === state
+      );
+      if (node) {
+        node.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
     };
     prevStep.addEventListener("click", () => showParseStep(stepIndex.value - 1));
     nextStep.addEventListener("click", () => showParseStep(stepIndex.value + 1));
+    showParseStep(0);
   }
 
   function renderPhase3(p, p4) {

@@ -159,8 +159,8 @@ in visible scopes (Levenshtein edit distance <= 2).
 ## UI
 Left: code editor with line numbers, example picker (`.punj` files), Run
 button, program output. Right: one phase at a time, with six equal tabs as the
-top step navigation, Previous/Next controls, and left/right arrow-key navigation
-when the editor is not focused. Later tabs are disabled and marked unreached.
+top step navigation, bottom Previous/Next controls, and left/right arrow-key navigation
+when the editor is not focused. Later tabs are faded and not clickable.
 After Run, open phase 1, or the failed phase when there is an error.
 The UI uses a code-editor layout with a 10px phulkari strip, a logo header,
 flat phase tabs, file-tabbed source editor, Problems/Output panels, and a
