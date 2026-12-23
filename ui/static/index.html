@@ -7,18 +7,19 @@
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
+  <div class="top-strip" aria-hidden="true"></div>
   <div class="app-shell">
     <!-- Fixed Left Pane -->
     <aside class="left-pane" aria-label="Code editor and output">
       <header class="brand-bar">
-        <h1>PunjabiLang</h1>
+        <h1>PunjabiLang <span lang="pa-Arab" dir="rtl">پنجابی</span></h1>
         <span class="brand-sub">Compiler Front-End</span>
       </header>
 
       <div class="control-row">
         <label for="example-select" class="sr-only">Example program</label>
         <select id="example-select" title="Choose a .punj example"></select>
-        <button id="run-btn" type="button" class="btn-primary">Run (Ctrl+Enter)</button>
+        <button id="run-btn" type="button" class="btn-primary">Chalao (run)</button>
       </div>
 
       <section class="editor-section" aria-label="Source code editor">

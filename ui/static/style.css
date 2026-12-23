@@ -1,22 +1,25 @@
 :root {
   --bg: #ffffff;
-  --surface: #f5f7fa;
-  --border: #cbd5e1;
+  --surface: #ffffff;
+  --border: #e6e6e6;
   --border-dark: #94a3b8;
-  --text: #111827;
+  --text: #222222;
   --muted: #4b5563;
-  --accent: #4472c4;
-  --accent-dark: #325aa3;
-  --accent-soft: #e8effa;
-  --pass-bg: #eaf7ee;
-  --pass-fg: #166534;
-  --pass-border: #86efac;
+  --accent: #8e1b4b;
+  --accent-dark: #701339;
+  --accent-soft: #fbf1f5;
+  --marigold: #e8a317;
+  --sarson: #f2b90f;
+  --tint: #fbf1f5;
+  --pass-bg: #ffffff;
+  --pass-fg: #1e7a3c;
+  --pass-border: #1e7a3c;
   --warn-bg: #fff8e6;
   --warn-fg: #92400e;
   --warn-border: #fcd34d;
-  --fail-bg: #fdecec;
-  --fail-fg: #991b1b;
-  --fail-border: #fca5a5;
+  --fail-bg: #fdecea;
+  --fail-fg: #c62828;
+  --fail-border: #c62828;
   --skip-bg: #f3f4f6;
   --skip-fg: #4b5563;
   --skip-border: #d1d5db;
@@ -50,9 +53,22 @@ html, body {
 
 .app-shell {
   display: flex;
-  height: 100vh;
+  height: calc(100vh - 28px);
+  margin-top: 28px;
   width: 100vw;
   overflow: hidden;
+}
+
+.top-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  width: 100%;
+  height: 28px;
+  background-image: url("/static/phulkari-strip.svg");
+  background-repeat: repeat-x;
+  background-size: 56px 28px;
 }
 
 /* ---------- Fixed Left Pane ---------- */
@@ -92,6 +108,13 @@ html, body {
   margin: 0;
   font-size: 20px;
   font-weight: 700;
+  color: var(--accent);
+}
+
+.brand-bar h1 [lang="pa-Arab"] {
+  display: inline-block;
+  margin-left: 6px;
+  font-family: "Noto Nastaliq Urdu", "Segoe UI", sans-serif;
   color: var(--accent);
 }
 
@@ -341,7 +364,7 @@ button:hover {
   gap: 8px;
   padding: 8px 16px;
   background: var(--bg);
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e6e6e6;
 }
 
 .step-pill {
@@ -364,7 +387,8 @@ button:hover {
 .step-pill.active-tab {
   border-color: var(--accent);
   color: var(--accent-dark);
-  background: #edf3fc;
+  background: #ffffff;
+  border-bottom: 3px solid var(--sarson);
 }
 
 .step-pill:disabled {
@@ -413,7 +437,8 @@ button:hover {
 .step-pill.status-not_reached.active-tab {
   border-color: var(--accent);
   color: var(--accent-dark);
-  background: #edf3fc;
+  background: #ffffff;
+  border-bottom: 3px solid var(--sarson);
 }
 
 .phases-container {
@@ -463,6 +488,18 @@ button:hover {
   font-size: 16px;
 }
 
+.phase-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.success-flower {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+}
+
 .phase-navigation {
   position: sticky;
   top: 74px;
@@ -472,7 +509,7 @@ button:hover {
   gap: 12px;
   padding: 12px 28px;
   background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e6e6e6;
 }
 
 .phase-navigation button {
@@ -488,13 +525,13 @@ button:hover {
 
 .phase-details {
   border: 0;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid #e6e6e6;
   margin: 0;
   padding: 14px 0;
 }
 
 .phase-details:last-child {
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e6e6e6;
 }
 
 .phase-details > summary {
@@ -668,12 +705,12 @@ table.data-table th {
 table.data-table td {
   padding: 7px 10px;
   border: 0;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e6e6e6;
   vertical-align: top;
 }
 
 table.data-table tr.winner-row td {
-  background: var(--pass-bg);
+  background: var(--tint);
   font-weight: 600;
 }
 
@@ -865,7 +902,7 @@ table.data-table th.mono {
   gap: 8px;
   align-items: baseline;
   padding: 4px 0;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e6e6e6;
   font-size: 14px;
 }
 

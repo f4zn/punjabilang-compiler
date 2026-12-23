@@ -55,11 +55,11 @@
   }
 
   function statusLabel(status) {
-    if (status === "passed" || status === "pass") return "Passed";
+    if (status === "passed" || status === "pass") return "✓ Passed";
     if (status === "passed_with_warnings" || status === "warning") return "Warning";
-    if (status === "failed" || status === "fail") return "Failed";
+    if (status === "failed" || status === "fail") return "× Failed";
     if (status === "not_needed") return "Not needed";
-    return "Not reached";
+    return "Aje nahi (not reached)";
   }
 
   async function ensureViz() {
@@ -350,7 +350,7 @@
 
     ensureViz().then((viz) => {
       if (!viz) {
-        canvas.innerHTML = `<div style="padding:12px;color:#991b1b;">Viz.js failed to load offline.</div>`;
+        canvas.innerHTML = `<div style="padding:12px;color:#c62828;">Viz.js failed to load offline.</div>`;
         return;
       }
       try {
@@ -368,7 +368,7 @@
         }
         requestAnimationFrame(fitToView);
       } catch (err) {
-        canvas.innerHTML = `<div style="padding:12px;color:#991b1b;">Diagram error: ${esc(err.message)}</div>`;
+        canvas.innerHTML = `<div style="padding:12px;color:#c62828;">Diagram error: ${esc(err.message)}</div>`;
       }
     });
 
@@ -380,7 +380,7 @@
     const lines = [
       "digraph LexerDFA {",
       '  rankdir=LR;',
-      '  node [fontname="system-ui", fontsize=14, shape=circle, color="#4472C4", penwidth=1.5];',
+      '  node [fontname="system-ui", fontsize=14, shape=circle, color="#64748b", penwidth=1.5];',
       '  edge [fontname="system-ui", fontsize=14, color="#475569"];',
       '  __start [shape=point, width=0.12];',
       `  __start -> S${dfa.start_state};`,
@@ -389,16 +389,16 @@
       const label = st.is_accepting ? `S${st.state}\\n(${st.accepts})` : `S${st.state}`;
       let shape = st.is_accepting ? "doublecircle" : "circle";
       let fill = "#ffffff";
-      let color = "#4472C4";
+      let color = "#64748b";
       if (st.category === "error") {
         fill = "#fdecec";
-        color = "#991b1b";
+        color = "#c62828";
       } else if (st.category === "ignored") {
         fill = "#f3f4f6";
         color = "#6b7280";
       } else if (st.is_accepting) {
-        fill = "#eaf7ee";
-        color = "#166534";
+        fill = "#ffffff";
+        color = "#64748b";
       }
       lines.push(
         `  S${st.state} [shape=${shape}, style=filled, fillcolor="${fill}", color="${color}", label="${escDot(label)}"];`
@@ -440,16 +440,18 @@
       let color = "#64748b";
       let pen = "1.2";
       if (errorState && st.label === errorState) {
-        fill = "#fdecec";
-        color = "#991b1b";
+        fill = "#fdecea";
+        color = "#c62828";
         pen = "2.5";
       } else if (visitedSet.has(st.label)) {
-        fill = "#e8effa";
-        color = "#4472c4";
+        fill = "#fff6d6";
+        color = "#8e1b4b";
         pen = "2.2";
       }
+      const accepting = st.items.some((item) => item.includes("' -> ") && item.includes("•"));
+      const peripheries = accepting ? ", peripheries=2" : "";
       lines.push(
-        `  ${st.label} [fillcolor="${fill}", color="${color}", penwidth=${pen}, label="${escDot(st.label)}"];`
+        `  ${st.label} [fillcolor="${fill}", color="${color}", penwidth=${pen}${peripheries}, label="${escDot(st.label)}"];`
       );
     }
     for (const edge of automaton.edges) {
@@ -467,7 +469,7 @@
     const lines = [
       "digraph ParseTree {",
       "  rankdir=TB;",
-      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#4472C4"];',
+      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#64748b"];',
       '  edge [color="#64748b", arrowhead=none];',
     ];
     function walk(node) {
@@ -478,7 +480,7 @@
             ? `${node.symbol}\n${node.lexeme}`
             : node.symbol;
         lines.push(
-          `  ${id} [fillcolor="#e8effa", color="#325aa3", label="${escDot(lbl)}"];`
+          `  ${id} [fillcolor="#fbf1f5", color="#8e1b4b", label="${escDot(lbl)}"];`
         );
       } else {
         const lbl = node.children.length === 0 ? `${node.symbol}\nε` : node.symbol;
@@ -500,7 +502,7 @@
     const lines = [
       "digraph AST {",
       "  rankdir=TB;",
-      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#4472C4"];',
+      '  node [fontname="system-ui", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#64748b"];',
       '  edge [color="#64748b", arrowhead=vee];',
     ];
     function walk(node) {
@@ -508,7 +510,7 @@
       const k = node.kind;
       let lbl = k;
       let fill = "#ffffff";
-      let color = "#4472c4";
+      let color = "#64748b";
 
       if (k === "Decl") lbl = `Decl: ${node.declared_type} ${node.name}`;
       else if (k === "Assign") lbl = `Assign: ${node.name}`;
@@ -522,13 +524,13 @@
         lbl += `\n[${node.data_type}]`;
         if (node.data_type === "error") {
           fill = "#fdecec";
-          color = "#991b1b";
+          color = "#c62828";
         } else if (node.scope) {
           lbl += `\n${node.scope}`;
           fill = "#eaf7ee";
-          color = "#166534";
+          color = "#64748b";
         } else if (node.data_type !== "void") {
-          fill = "#e8effa";
+          fill = "#fbf1f5";
         }
       }
       lines.push(`  ${id} [fillcolor="${fill}", color="${color}", label="${escDot(lbl)}"];`);
@@ -620,7 +622,7 @@
       btn.className = `step-pill status-${esc(effectiveStatus)}`;
       btn.innerHTML =
         `<span class="step-name">${p.phase}. ${esc(p.name)}</span>` +
-        `<span>${reached ? esc(statusLabel(p.status)) : "Not reached"}</span>`;
+        `<span>${reached ? esc(statusLabel(p.status)) : "Aje nahi (not reached)"}</span>`;
       if (p.phase === activePhase) btn.classList.add("active-tab");
       btn.addEventListener("click", () => setActivePhase(p.phase));
       elProgress.appendChild(btn);
@@ -691,6 +693,7 @@
     activePhase = phase;
     syncOpenAllChoice();
     renderProgressBar(lastRun ? lastRun.progress : []);
+    renderPhaseNavigation();
     const activeTab = elProgress.querySelector(".active-tab");
     if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
@@ -703,7 +706,7 @@
     nav.className = "phase-navigation";
     const prev = document.createElement("button");
     prev.type = "button";
-    prev.textContent = "Previous";
+    prev.textContent = "Pichhe (back)";
     prev.disabled = activePhase <= 1;
     prev.addEventListener("click", () => setActivePhase(activePhase - 1));
     const openAll = document.createElement("button");
@@ -716,7 +719,7 @@
     });
     const next = document.createElement("button");
     next.type = "button";
-    next.textContent = "Next phase";
+    next.textContent = "Agge (next)";
     const reachedCount = getReachedCount();
     next.disabled = activePhase >= reachedCount;
     next.addEventListener("click", () => setActivePhase(activePhase + 1));
@@ -752,12 +755,12 @@
     const dfa = p.lexer_dfa;
     const firstError = p.errors && p.errors[0];
     const result = firstError
-      ? `Line ${firstError.line}: ${firstError.message}`
+      ? `Ghalti (error): line ${firstError.line}`
       : `${p.tokens.length} tokens found`;
     const card = makePhaseCard(
       p,
       "The source text is split into keywords, identifiers, numbers, operators and delimiters.",
-      result,
+      firstError ? `Ghalti (error): line ${firstError.line}` : result,
       firstError ? "Lexical error" : "Longest match with the lexer DFA"
     );
 
@@ -1043,13 +1046,13 @@
   /* ---------- Phase 4: Syntax ---------- */
   function renderPhase4(p) {
     if (p.status === "not_reached") {
-      return makePhaseCard(p, "The selected parser has not reached syntax analysis.", "Not reached", "Fix the earlier phase first.");
+      return makePhaseCard(p, "The selected parser has not reached syntax analysis.", "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const firstError = p.errors && p.errors[0];
     const card = makePhaseCard(
       p,
       "The winning parser checks the token stream and builds the syntax structures.",
-      firstError ? `Line ${firstError.line}: ${firstError.message}` : "Your code is valid",
+      firstError ? `Ghalti (error): line ${firstError.line}` : "Your code is valid",
       firstError ? "Syntax error" : `${p.steps ? p.steps.length : 0} parser steps`
     );
     const stepRows = p.steps.map((s) => ({
@@ -1094,14 +1097,14 @@
   /* ---------- Phase 5: Semantic ---------- */
   function renderPhase5(p) {
     if (p.status === "not_reached") {
-      return makePhaseCard(p, "Static semantic analysis has not been reached.", "Not reached", "Fix the earlier phase first.");
+      return makePhaseCard(p, "Static semantic analysis has not been reached.", "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const errorCount = p.errors ? p.errors.length : 0;
     const firstError = p.errors && p.errors[0];
     const card = makePhaseCard(
       p,
       "Names, types, scopes and language rules are checked across the AST.",
-      errorCount === 0 ? "No errors" : `${errorCount} errors found`,
+      firstError ? `Ghalti (error): line ${firstError.line}` : (errorCount === 0 ? "No errors" : `${errorCount} errors found`),
       errorCount === 0 ? "Semantic checks completed" : "Semantic error"
     );
     addDetail(card, "Checks performed", true, (content) => {
@@ -1151,7 +1154,7 @@
   /* ---------- Phase 6: Execution ---------- */
   function renderPhase6(p) {
     if (p.status === "not_reached") {
-      return makePhaseCard(p, "The program has not reached execution.", "Not reached", "Fix the earlier phase first.");
+      return makePhaseCard(p, "The program has not reached execution.", "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const firstError = p.errors && p.errors[0];
     const outText =
@@ -1159,9 +1162,15 @@
     const card = makePhaseCard(
       p,
       "The annotated AST is executed and printed values are collected.",
-      firstError ? `Line ${firstError.line}: ${firstError.message}` : outText,
-      firstError ? "Execution error" : `${p.loop_iterations || 0} loop iterations`
+      firstError ? `Ghalti (error): line ${firstError.line}` : "Vadhiya! Koi ghalti nahi (no errors)",
+      firstError ? "Execution error" : (outText === "(No output printed)" ? "No output printed" : `Output: ${outText}`)
     );
+    if (!firstError) {
+      const result = card.querySelector(".phase-result");
+      result.innerHTML =
+        `<img src="/static/sarson-flower.svg" width="20" height="20" alt="" class="success-flower">` +
+        `<span>Vadhiya! Koi ghalti nahi (no errors)</span>`;
+    }
     addDetail(card, "Final symbol table", true, (content) => {
       content.innerHTML = renderSymbolTable(p.symbol_table);
     });

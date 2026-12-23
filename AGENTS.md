@@ -175,6 +175,14 @@ An Open all details control opens every detail section for the active phase;
 the choice remains while switching phases. No inner vertical scrolling is used
 for the tokens table. Followpos, transition, ACTION/GOTO and stack tables may
 scroll inside their own boxes.
+Theme: white page with a phulkari strip across the top, maroon #8E1B4B titles,
+buttons and table headers, maroon dark #701339 hover, tint #FBF1F5 for
+highlighted rows, and #E6E6E6 light row lines. Sarson #F2B90F is used only
+for the active-tab underline and flower, never for text. Passed status is
+#1E7A3C with a check icon; failed status is #C62828 on #FDECEA with a cross
+icon. Errors never use maroon. Diagrams use white/grey normal nodes, visited
+LR nodes use #FFF6D6 with a maroon border, and error nodes use #FDECEA with
+a #C62828 border.
 Diagrams: vendor Viz.js (Graphviz WebAssembly) in `ui/static/vendor` for
 layout, with vanilla JS for zoom, pan and search. No CDN at runtime.
 LR DFA: show the winning parser by default with a dropdown for others; draw
