@@ -1,0 +1,7 @@
+shuru
+  // Murabba: square of (a + b)
+  rakh ginti a = 2;
+  rakh ginti b = 3;
+  rakh ginti jawab = (a + b) * (a + b);
+  dass jawab;
+mukao

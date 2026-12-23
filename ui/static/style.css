@@ -99,7 +99,7 @@ button:disabled { opacity:.38; cursor:not-allowed; }
 
 .progress-bar {
   display:grid;
-  grid-template-columns:repeat(6,minmax(0,1fr));
+  grid-template-columns:repeat(7,minmax(0,1fr));
   height:58px;
   background:var(--bg);
   border-bottom:1px solid var(--lines);
@@ -215,7 +215,6 @@ table.data-table tr.winner-row td { background:var(--tint); }
 .status-bar { grid-row:4; height:28px; display:flex; align-items:center; justify-content:space-between; background:var(--status-bg); color:#fff; padding:0 28px; font-size:14px; }
 .status-left,.status-right { display:flex; align-items:center; gap:14px; }
 
-@media (max-width:1299px) { .step-pill { font-size:16px; } }
 @media (max-width:1099px) {
   body { overflow:auto; grid-template-rows:10px 64px auto minmax(0,1fr) 28px; }
   .progress-bar { height:auto; min-height:58px; }
@@ -226,3 +225,9 @@ table.data-table tr.winner-row td { background:var(--tint); }
   .top-header { padding:0 16px; }
   .top-header .control-row { gap:6px; }
 }
+
+/* Step 4: seven tabs and code listings */
+@media (max-width:1499px) { .step-pill { font-size:16px; } }
+@media (max-width:1279px) { .step-pill { font-size:14px; } }
+.code-listing { margin:0 0 16px; padding:16px; border:1px solid var(--lines); border-radius:6px; background:var(--panel); line-height:1.7; overflow-x:auto; }
+.choice-note { margin:16px 0; font-family:var(--font-text); font-size:16px; color:var(--muted); }

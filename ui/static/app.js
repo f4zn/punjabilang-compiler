@@ -707,12 +707,12 @@
       btn.className = `step-pill status-${esc(p.status)}`;
       const reached =
         p.status !== "not_reached" &&
-        (!lastRun || !lastRun.failed_phase || p.phase <= lastRun.failed_phase);
+        (!lastRun || !lastRun.failedTab || p.phase <= lastRun.failedTab);
       const effectiveStatus = reached ? p.status : "not_reached";
       if (!reached) btn.disabled = true;
       btn.className = `step-pill status-${esc(effectiveStatus)}`;
       const tabMark = !reached ? "!" : (p.status === "failed" ? "✕" : "");
-      const tabName = p.phase === 6 ? "Output" : p.name;
+      const tabName = p.name;
       btn.innerHTML =
         `<span class="step-name">${esc(tabName)}${tabMark ? ` <span class="step-status">${tabMark}</span>` : ""}</span>`;
       if (p.phase === activePhase) btn.classList.add("active-tab");
@@ -723,7 +723,7 @@
 
   function getReachedCount() {
     if (!lastRun) return 0;
-    return lastRun.failed_phase ? lastRun.failed_phase : 6;
+    return lastRun.failedTab || 7;
   }
 
   function makePhaseCard(phaseObj, result, sentence) {
@@ -780,7 +780,7 @@
         details._buildDetail();
       }
     });
-    const openAllBtn = document.getElementById("open-all-details");
+    const openAllBtn = activeCard.querySelector(".open-all-button");
     if (openAllBtn) {
       openAllBtn.textContent = openAllChoice ? "Close all" : "Open all";
       openAllBtn.setAttribute("aria-pressed", openAllChoice ? "true" : "false");
@@ -790,7 +790,7 @@
   function setActivePhase(phase) {
     activePhase = phase;
     syncOpenAllChoice();
-    renderProgressBar(lastRun ? lastRun.progress : []);
+    renderProgressBar(lastRun ? lastRun.tabs : []);
     renderPhaseNavigation();
     elPhases.scrollTo({ top: 0, behavior: "smooth" });
     const activeTab = elProgress.querySelector(".active-tab");
@@ -1183,7 +1183,7 @@
           if (dst === label) neighbourLabels.add(st2.label);
         }
       }
-      document.querySelectorAll("g.node").forEach((node) => {
+      container.querySelectorAll("g.node").forEach((node) => {
         const key = node.querySelector("title")?.textContent || "";
         node.style.opacity = neighbourLabels.has(key) ? "1" : "0.18";
       });
@@ -1209,7 +1209,7 @@
       onEmptyReset: () => {
         selectedLrStateLabel = null;
         inspector.textContent = "Click any state node above to inspect its LR items.";
-        document.querySelectorAll("g.node").forEach((node) => { node.style.opacity = "1"; });
+        container.querySelectorAll("g.node").forEach((node) => { node.style.opacity = "1"; });
       },
       height: 520,
     });
@@ -1224,13 +1224,13 @@
       nextStep.disabled = stepIndex.value >= p4.steps.length - 1;
       inspector.textContent =
         `State ${state}\nStack: ${step.stack}\nAction: ${step.action}`;
-      document.querySelectorAll("g.node").forEach((node) => {
+      container.querySelectorAll("g.node").forEach((node) => {
         const key = node.querySelector("title")?.textContent || "";
         node.classList.toggle("selected-node", key === state);
         node.style.opacity = key === state ? "1" : "1";
       });
       showInspector(state);
-      const node = [...document.querySelectorAll("g.node")].find((item) =>
+      const node = [...container.querySelectorAll("g.node")].find((item) =>
         item.querySelector("title")?.textContent === state
       );
       if (node) {
@@ -1293,6 +1293,79 @@
     return card;
   }
 
+  /* ---------- Extra DOT builders: annotated parse tree and DAG ---------- */
+  function buildAnnotatedParseDot(root) {
+    let counter = 0;
+    const lines = [
+      "digraph AnnotatedParseTree {",
+      "  rankdir=TB;",
+      '  graph [pad="0.17", nodesep="0.20", ranksep="0.25"];',
+      '  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#000000", penwidth=1.3];',
+      '  edge [color="#000000", penwidth=1.3, arrowhead=none];',
+    ];
+    function walk(node) {
+      const id = `s${counter++}`;
+      const attrs = node.attributes || {};
+      const label = [node.symbol];
+      if (node.is_terminal) {
+        if (node.lexeme && node.lexeme !== node.symbol) label.push(node.lexeme);
+      } else if (node.children.length === 0) {
+        label.push("ε");
+      }
+      if (attrs.type) label.push(`type = ${attrs.type}`);
+      if (attrs.inLoop !== undefined) label.push(`inLoop = ${attrs.inLoop}`);
+      if (attrs.check === "failed") label.push("check failed:", attrs.check_detail);
+      lines.push(`  ${id} [label="${dotLabelLines(label)}"];`);
+      for (const child of node.children) {
+        const childId = walk(child);
+        lines.push(`  ${id} -> ${childId};`);
+      }
+      return id;
+    }
+    walk(root);
+    lines.push("}");
+    return lines.join("\n");
+  }
+
+  function buildDagDot(blocks) {
+    const lines = [
+      "digraph DAG {",
+      "  rankdir=TB;",
+      "  ordering=out;",
+      '  graph [pad="0.17", nodesep="0.30", ranksep="0.35", fontname="Courier", fontsize=14];',
+      '  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=box, style="rounded,filled", fillcolor="#ffffff", color="#000000", penwidth=1.3];',
+      '  edge [color="#000000", penwidth=1.3, arrowhead=vee];',
+    ];
+    const grouped = blocks.length > 1;
+    for (const block of blocks) {
+      if (grouped) {
+        lines.push(`  subgraph cluster_${block.block} {`, `    label="Block ${block.block}";`, '    color="#000000";');
+      }
+      for (const node of block.nodes) {
+        const label = node.names.length ? [node.label, `(${node.names.join(", ")})`] : [node.label];
+        lines.push(`    b${block.block}n${node.id} [label="${dotLabelLines(label)}"];`);
+      }
+      for (const node of block.nodes) {
+        for (const child of node.children) {
+          lines.push(`    b${block.block}n${node.id} -> b${block.block}n${child};`);
+        }
+      }
+      if (grouped) lines.push("  }");
+    }
+    lines.push("}");
+    return lines.join("\n");
+  }
+
+  function renderListing(codeLines) {
+    if (!codeLines || codeLines.length === 0) {
+      return `<div class="notice-box">No instructions.</div>`;
+    }
+    const text = codeLines
+      .map((line) => (/^\S+:$/.test(line) ? line : `    ${line}`))
+      .join("\n");
+    return `<pre class="grammar-pre code-listing">${esc(text)}</pre>`;
+  }
+
   /* ---------- Phase 4: Syntax ---------- */
   function renderPhase4(p) {
     if (p.status === "not_reached") {
@@ -1304,23 +1377,7 @@
       firstError ? `Ghalti (error): line ${firstError.line}` : "Your code is valid",
       firstError ? firstError.message : "The tokens follow the grammar, so they form a tree."
     );
-    const stepRows = p.steps.map((s) => ({
-      Step: s.step,
-      Stack: s.stack,
-      "Remaining Input": s.input,
-      Action: s.action,
-    }));
-    addDetail(card, "AST", true, (content) => {
-      if (!p.ast) {
-        content.innerHTML = `<div class="notice-box">AST not reached.</div>`;
-        return;
-      }
-      content.appendChild(createDiagramBox("AST", buildAstDot(p.ast, false), {
-        searchPlaceholder: "Search node…",
-        height: 520,
-      }));
-    });
-    addDetail(card, "Full parse tree", false, (content) => {
+    addDetail(card, "Parse tree", false, (content) => {
       if (!p.parse_tree) {
         content.innerHTML = `<div class="notice-box">Parse tree not reached.</div>`;
         return;
@@ -1331,6 +1388,12 @@
       }));
     });
     addDetail(card, "Stack, input and action", false, (content) => {
+      const stepRows = p.steps.map((s) => ({
+        Step: s.step,
+        Stack: s.stack,
+        "Remaining Input": s.input,
+        Action: s.action,
+      }));
       content.innerHTML = renderTable(
         ["Step", "Stack", "Remaining Input", "Action"],
         stepRows,
@@ -1348,87 +1411,149 @@
     if (p.status === "not_reached") {
       return makePhaseCard(p, "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
-    const errorCount = p.errors ? p.errors.length : 0;
     const warningCount = p.warnings ? p.warnings.length : 0;
     const firstError = p.errors && p.errors[0];
+    const okText = warningCount > 0
+      ? `No errors, ${warningCount} warning${warningCount === 1 ? "" : "s"}`
+      : "No errors";
     const card = makePhaseCard(
       p,
-      firstError
-        ? `Ghalti (error): line ${firstError.line}`
-        : (errorCount === 0
-          ? (warningCount > 0 ? `No errors, ${warningCount} warnings` : "No errors")
-          : `${errorCount} errors found`),
+      firstError ? `Ghalti (error): line ${firstError.line}` : okText,
       firstError ? firstError.message : "Types, scopes and declarations are checked."
     );
-    addDetail(card, "Checks performed", true, (content) => {
-      const categoryRows = p.checklist.map((grp) => {
-        const result = grp.status === "not_needed"
-          ? "Not needed"
-          : grp.status === "fail"
-            ? "Failed"
-            : grp.status === "warning"
-              ? "Warning"
-              : "Passed";
-        return {
-          Check: grp.category,
-          Passed: grp.passed,
-          Failed: grp.failed,
-          Result: result,
-        };
-      });
-      content.innerHTML = renderTable(
-        ["Check", "Passed", "Failed", "Result"],
-        categoryRows,
-        { compact: true }
-      );
-      const detail = document.createElement("details");
-      detail.className = "every-check-detail";
-      const summary = document.createElement("summary");
-      summary.textContent = "Every check in detail";
-      detail.appendChild(summary);
-      const detailContent = document.createElement("div");
-      const detailRows = [];
-      for (const grp of p.checklist) {
-        for (const c of grp.checks) {
-          detailRows.push({
-            Line: `L${c.line}`,
-            Check: c.message,
-            Result: c.result === "warning" ? "Warning" : (c.result === "fail" ? "Failed" : "Passed"),
-          });
-        }
-      }
-      detailContent.innerHTML = renderTable(
-        ["Line", "Check", "Result"],
-        detailRows,
-        { compact: true, monoCols: new Set(["Line"]) }
-      );
-      detail.appendChild(detailContent);
-      content.appendChild(detail);
+    const sdd = p.sdd;
+    addDetail(card, "SDD: grammar with semantic rules", false, (content) => {
+      const attributeRows = sdd.attributes.map((a) => ({
+        Attribute: a.name,
+        Kind: a.kind,
+        Meaning: a.meaning,
+      }));
+      const ruleRows = sdd.rules.map((r) => ({
+        "No.": r.number,
+        "Grammar rule": r.rule,
+        "Semantic rules": { __html: r.semantic_rules.map(esc).join("<br>") },
+      }));
+      content.innerHTML =
+        `<h3>Attributes (${esc(sdd.kind)})</h3>` +
+        renderTable(["Attribute", "Kind", "Meaning"], attributeRows, { compact: true }) +
+        `<h3>Rules</h3>` +
+        renderTable(["No.", "Grammar rule", "Semantic rules"], ruleRows, { compact: true, scrollInside: true });
     });
-    addDetail(card, "Symbol table", false, (content) => {
-      content.innerHTML = renderSymbolTable(p.symbol_table, 5);
-    });
-    addDetail(card, "Annotated tree", false, (content) => {
-      if (!p.annotated_ast) {
-        content.innerHTML = `<div class="notice-box">Annotated AST not reached.</div>`;
+    addDetail(card, "Annotated parse tree", false, (content) => {
+      if (!sdd.annotated_parse_tree) {
+        content.innerHTML = `<div class="notice-box">Annotated parse tree not reached.</div>`;
         return;
       }
-      content.appendChild(createDiagramBox("Annotated AST", buildAstDot(p.annotated_ast, true), {
+      content.appendChild(createDiagramBox("Annotated Parse Tree", buildAnnotatedParseDot(sdd.annotated_parse_tree), {
         searchPlaceholder: "Search node or type…",
         height: 520,
       }));
     });
+    addDetail(card, "Abstract syntax tree (AST)", false, (content) => {
+      if (!p.annotated_ast) {
+        content.innerHTML = `<div class="notice-box">AST not reached.</div>`;
+        return;
+      }
+      content.appendChild(createDiagramBox("AST", buildAstDot(p.annotated_ast, false), {
+        searchPlaceholder: "Search node…",
+        height: 520,
+      }));
+    });
+    addDetail(card, "Checks performed", false, (content) => {
+      const resultText = { not_needed: "Not needed", fail: "Failed", warning: "Warning", pass: "Passed" };
+      const categoryRows = p.checklist.map((grp) => ({
+        Check: grp.category,
+        Passed: grp.passed,
+        Failed: grp.failed,
+        Result: resultText[grp.status],
+      }));
+      content.innerHTML = renderTable(["Check", "Passed", "Failed", "Result"], categoryRows, { compact: true });
+      addDetail(content, "Every check in detail", false, (inner) => {
+        const detailRows = [];
+        for (const grp of p.checklist) {
+          for (const c of grp.checks) {
+            detailRows.push({ Line: `L${c.line}`, Check: c.message, Result: resultText[c.result] });
+          }
+        }
+        inner.innerHTML = renderTable(["Line", "Check", "Result"], detailRows, { compact: true });
+      });
+    });
+    addDetail(card, "Symbol table", false, (content) => {
+      content.innerHTML = renderSymbolTable(p.symbol_table, 5);
+    });
     return card;
   }
 
-  /* ---------- Phase 6: Execution ---------- */
-  function renderPhase6(p) {
+  /* ---------- Tab 6: Intermediate code ---------- */
+  function renderIntermediate(p) {
+    if (p.status === "not_reached") {
+      return makePhaseCard(p, "Aje nahi (not reached)", "Fix the earlier phase first.");
+    }
+    const card = makePhaseCard(p, `${p.chosen} chosen`, p.reason);
+    const star = (form) => (p.chosen === form ? " ★" : "");
+    const renamed = p.tac.some((line) => /[A-Za-z0-9_]@\d/.test(line))
+      ? `<p class="choice-note">A name such as kul@2 means the second variable called kul, in an inner scope.</p>`
+      : "";
+
+    addDetail(card, "Comparison", false, (content) => {
+      const rows = p.comparison.map((row) => ({
+        _rowClass: row.form === p.chosen ? "winner-row" : "",
+        Form: `${row.form}${star(row.form)}`,
+        Size: row.size,
+        Temporaries: row.temporaries,
+        Calculations: row.calculations,
+      }));
+      content.innerHTML =
+        renderTable(["Form", "Size", "Temporaries", "Calculations"], rows, { compact: true }) +
+        `<h3>How the form is chosen</h3>` +
+        renderTable(
+          ["Order", "Your program has", "Form"],
+          [
+            { Order: 1, "Your program has": "Jumps: vekh, dohra, && or ||", Form: "TAC" },
+            { Order: 2, "Your program has": "No jumps, but a repeated calculation", Form: "DAG" },
+            { Order: 3, "Your program has": "Neither", Form: "Postfix" },
+          ],
+          { compact: true }
+        ) +
+        (p.verified
+          ? `<p class="choice-note">✓ Verified: running the three-address code gives the same output as the interpreter.</p>`
+          : `<p class="choice-note">✕ The three-address code gave a different output from the interpreter.</p>`);
+    });
+    addDetail(card, `Three-address code (TAC)${star("TAC")}`, false, (content) => {
+      content.innerHTML = renderListing(p.tac) + renamed;
+    });
+    addDetail(card, `Directed acyclic graph (DAG)${star("DAG")}`, false, (content) => {
+      const dag = p.dag;
+      const saved = dag.calculations_after < dag.calculations_before;
+      content.innerHTML =
+        `<p class="choice-note">${saved
+          ? `Repeated work is shared: ${dag.calculations_before} calculations become ${dag.calculations_after}.`
+          : "No calculation is repeated, so there is nothing to share."}</p>`;
+      if (dag.blocks.length) {
+        content.appendChild(createDiagramBox("DAG", buildDagDot(dag.blocks), {
+          searchPlaceholder: "Search node…",
+          height: 520,
+        }));
+      }
+      if (saved) {
+        content.insertAdjacentHTML(
+          "beforeend",
+          `<h3>Three-address code from the DAG</h3>${renderListing(dag.reduced_tac)}`
+        );
+      }
+    });
+    addDetail(card, `Postfix${star("Postfix")}`, false, (content) => {
+      content.innerHTML = renderListing(p.postfix) + renamed;
+    });
+    return card;
+  }
+
+  /* ---------- Tab 7: Output ---------- */
+  function renderOutput(p) {
     if (p.status === "not_reached") {
       return makePhaseCard(p, "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const firstError = p.errors && p.errors[0];
-    const outText =
-      p.output && p.output.length > 0 ? p.output.join("\n") : "(No output printed)";
     const card = makePhaseCard(
       p,
       firstError ? `Ghalti (error): line ${firstError.line}` : "Program output",
@@ -1462,10 +1587,16 @@
       lrVisitedOnly = true;
       selectedLrStateLabel = null;
       selectedLrParser = run.phases[2].winner;
-      activePhase = run.failed_phase || 1;
+      run.failedTab = run.failed_phase === 6 ? 7 : run.failed_phase;
+      run.tabs = [
+        ...run.progress.slice(0, 5),
+        { phase: 6, name: "Intermediate", status: run.intermediate.status },
+        { phase: 7, name: "Output", status: run.progress[5].status },
+      ];
+      activePhase = run.failedTab || 1;
 
       renderLeftOutputAndDiagnostics(run);
-      renderProgressBar(run.progress);
+      renderProgressBar(run.tabs);
 
       const [p1, p2, p3, p4, p5, p6] = run.phases;
       elPhases.innerHTML = "";
@@ -1475,7 +1606,8 @@
         renderPhase3(p3, p4),
         renderPhase4(p4),
         renderPhase5(p5),
-        renderPhase6(p6)
+        renderIntermediate({ ...run.intermediate, phase: 6 }),
+        renderOutput({ ...p6, phase: 7 })
       );
       renderPhaseNavigation();
       syncOpenAllChoice();
@@ -1543,6 +1675,7 @@
         "loop.punj": "Loop",
         "faisla.punj": "Faisla",
         "scope.punj": "Scope",
+        "murabba.punj": "Murabba",
       };
       const errorLabels = {
         "error_lexical.punj": "Lexical",

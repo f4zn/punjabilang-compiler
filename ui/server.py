@@ -115,6 +115,7 @@ EXAMPLE_ORDER: tuple[str, ...] = (
     "loop.punj",
     "faisla.punj",
     "scope.punj",
+    "murabba.punj",
     "error_lexical.punj",
     "error_syntax.punj",
     "error_semantic.punj",
