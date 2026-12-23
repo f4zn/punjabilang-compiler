@@ -27,6 +27,22 @@
   --font-mono: ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
 }
 
+@font-face {
+  font-family: "Baloo Paaji 2";
+  src: url("/static/vendor/baloo-paaji-2-600.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Baloo Paaji 2";
+  src: url("/static/vendor/baloo-paaji-2-700.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -106,21 +122,31 @@ html, body {
 
 .brand-bar h1 {
   margin: 0;
-  font-size: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+}
+
+.brand-logo img {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+}
+
+.brand-logo {
+  font-family: "Baloo Paaji 2", system-ui, sans-serif;
+  font-size: 32px;
   font-weight: 700;
+  line-height: 1;
+}
+
+.logo-punjabi {
   color: var(--accent);
 }
 
-.brand-bar h1 [lang="pa-Arab"] {
-  display: inline-block;
-  margin-left: 6px;
-  font-family: "Noto Nastaliq Urdu", "Segoe UI", sans-serif;
-  color: var(--accent);
-}
-
-.brand-sub {
-  font-size: 14px;
-  color: var(--muted);
+.logo-lang {
+  color: #4f7a3a;
 }
 
 .control-row {
@@ -457,10 +483,14 @@ textarea:focus-visible {
 }
 
 .phases-container {
-  padding: 24px 28px 48px;
+  padding: 20px 28px 48px;
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+.phase-card {
+  margin-top: 0;
 }
 
 .loading-banner {
@@ -489,9 +519,10 @@ textarea:focus-visible {
 }
 
 .phase-result {
-  font-size: 32px;
+  font-family: "Baloo Paaji 2", system-ui, sans-serif;
+  font-size: 30px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
   margin-bottom: 6px;
   overflow-wrap: anywhere;
@@ -619,6 +650,7 @@ textarea:focus-visible {
 .status-badge {
   display: inline-block;
   padding: 2px 8px;
+  border-radius: 6px;
   border: 1px solid var(--skip-border);
   background: var(--skip-bg);
   color: var(--skip-fg);
@@ -717,6 +749,7 @@ table.data-table th {
   padding: 7px 10px;
   border: 0;
   white-space: nowrap;
+  border-right: 0;
 }
 
 table.data-table td {
@@ -878,6 +911,14 @@ table.data-table th.mono {
 
 .diagram-canvas g.node {
   cursor: pointer;
+}
+
+.diagram-canvas g.node.selected-node polygon,
+.diagram-canvas g.node.selected-node ellipse,
+.diagram-canvas g.node.selected-node path {
+  stroke: #8e1b4b !important;
+  stroke-width: 3px !important;
+  fill: #fff6d6 !important;
 }
 
 .diagram-canvas g.node.search-hit polygon,

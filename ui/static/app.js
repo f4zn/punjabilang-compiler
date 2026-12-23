@@ -23,6 +23,7 @@
   let selectedLrStateLabel = null;
   let activePhase = 1;
   let openAllChoice = false;
+  let lrShowAll = false;
 
   const elExample = document.getElementById("example-select");
   const elRunBtn = document.getElementById("run-btn");
@@ -980,14 +981,16 @@
     }
 
     const canFilterVisited = visitedSet.size > 0;
-    let lrUsedOnly = true;
+    let lrUsedOnly = !lrShowAll;
     const lrSwitch = document.createElement("select");
     lrSwitch.setAttribute("aria-label", "LR DFA view");
     lrSwitch.innerHTML =
       `<option value="used">Used by your code</option>` +
       `<option value="all">All ${auto.state_count} states</option>`;
+    lrSwitch.value = lrShowAll ? "all" : "used";
     lrSwitch.addEventListener("change", () => {
-      lrUsedOnly = lrSwitch.value === "used";
+      lrShowAll = lrSwitch.value === "all";
+      lrUsedOnly = !lrShowAll;
       renderLrSection(container, p, p4);
     });
 
@@ -1070,6 +1073,10 @@
       const state = parseStates[stepIndex.value] || "I0";
       inspector.textContent =
         `Step ${step.step}\nState ${state}\nStack: ${step.stack}\nAction: ${step.action}`;
+      document.querySelectorAll("g.node").forEach((node) => {
+        const key = node.querySelector("title")?.textContent || "";
+        node.classList.toggle("selected-node", key === state);
+      });
       showInspector(state);
     };
     prevStep.addEventListener("click", () => showParseStep(stepIndex.value - 1));
@@ -1081,7 +1088,7 @@
       p,
       "Five parser methods are compared, and the most suitable one is selected.",
       `${p.winner} selected`,
-      p.selection_reason
+      "No conflicts, the fewest states, and the simplest method that works."
     );
     const compRows = p.comparison.map((row) => ({
       _rowClass: row.parser === p.winner ? "winner-row" : "",
@@ -1101,7 +1108,7 @@
         ["Parser", "States", "Table Size", "Build Time (ms)", "Parse Steps", "Conflicts", "Status", "Reason"],
         compRows,
         { monoCols: new Set(["States", "Table Size", "Build Time (ms)", "Parse Steps", "Conflicts"]) }
-      );
+      ) + `<p class="selection-full-reason"><strong>Selection reason:</strong> ${esc(p.selection_reason)}</p>`;
     });
     addDetail(card, "LR DFA", false, (content) => {
       renderLrSection(content, p, p4);
