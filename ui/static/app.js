@@ -206,19 +206,15 @@
 
     const btnIn = document.createElement("button");
     btnIn.type = "button";
-    btnIn.textContent = "Zoom +";
+    btnIn.textContent = "+";
 
     const btnOut = document.createElement("button");
     btnOut.type = "button";
-    btnOut.textContent = "Zoom −";
+    btnOut.textContent = "−";
 
     const btnFit = document.createElement("button");
     btnFit.type = "button";
     btnFit.textContent = "Fit";
-
-    const btnReset = document.createElement("button");
-    btnReset.type = "button";
-    btnReset.textContent = "100%";
 
     const searchInput = document.createElement("input");
     searchInput.type = "text";
@@ -228,10 +224,18 @@
     const searchCount = document.createElement("span");
     searchCount.className = "muted-note";
 
+    const leftControls = document.createElement("div");
+    leftControls.className = "diagram-toolbar-left";
     if (options.extraControls) {
-      for (const el of options.extraControls) toolbar.appendChild(el);
+      for (const el of options.extraControls) leftControls.appendChild(el);
     }
-    toolbar.append(btnIn, btnOut, btnFit, btnReset, searchInput, searchCount);
+    const rightControls = document.createElement("div");
+    rightControls.className = "diagram-toolbar-right";
+    const zoomGroup = document.createElement("div");
+    zoomGroup.className = "zoom-group";
+    zoomGroup.append(btnOut, btnFit, btnIn);
+    rightControls.append(searchInput, searchCount, zoomGroup);
+    toolbar.append(leftControls, rightControls);
 
     const viewport = document.createElement("div");
     viewport.className = "diagram-viewport";
@@ -265,7 +269,7 @@
       const h = bb.height || parseFloat(svgEl.getAttribute("height")) || 300;
       const pad = 24;
       const s = Math.min((vw - pad) / Math.max(w, 1), (vh - pad) / Math.max(h, 1), 1.2);
-      scale = Math.max(0.15, Math.min(2.5, s));
+      scale = Math.max(1, Math.min(2.5, s));
       tx = (vw - w * scale) / 2;
       ty = (vh - h * scale) / 2;
       applyTransform();
@@ -287,12 +291,6 @@
     btnIn.addEventListener("click", () => zoomBy(1.25));
     btnOut.addEventListener("click", () => zoomBy(0.8));
     btnFit.addEventListener("click", fitToView);
-    btnReset.addEventListener("click", () => {
-      scale = 1;
-      tx = 16;
-      ty = 16;
-      applyTransform();
-    });
 
     // Pan with drag
     let dragging = false;
@@ -312,6 +310,10 @@
     });
     window.addEventListener("mouseup", () => {
       dragging = false;
+    });
+    viewport.addEventListener("click", (e) => {
+      if (e.target.closest("g.node")) return;
+      if (typeof options.onEmptyReset === "function") options.onEmptyReset();
     });
 
     // Ctrl+wheel zoom so normal page scroll stays smooth
@@ -366,7 +368,12 @@
             });
           });
         }
-        requestAnimationFrame(fitToView);
+        requestAnimationFrame(() => {
+          scale = 1;
+          tx = 16;
+          ty = 16;
+          applyTransform();
+        });
       } catch (err) {
         canvas.innerHTML = `<div style="padding:12px;color:#c62828;">Diagram error: ${esc(err.message)}</div>`;
       }
@@ -376,7 +383,20 @@
   }
 
   /* ---------- DOT Builders ---------- */
-  function buildLexerDfaDot(dfa) {
+  function buildLexerDfaDot(dfa, usedOnly = false, usage = null) {
+    const usedStates = new Set(usage ? usage.used_lexer_states || [] : []);
+    const usedEdges = new Set((usage ? usage.used_lexer_edges || [] : []).map((e) => `${e.from}->${e.to}`));
+    const showState = (sid) => !usedOnly || usedStates.has(sid);
+    const labelMap = {
+      LETTER: "letter", DIGIT: "digit", DOT: ".", QUOTE: '"', SLASH: "/",
+      NEWLINE: "\\n", WS: "space", EQ: "=", BANG: "!", LT: "<", GT: ">",
+      AMP: "&", PIPE: "|", PLUS: "+", MINUS: "-", STAR: "*", PERCENT: "%",
+      LPAREN: "(", RPAREN: ")", LBRACE: "{", RBRACE: "}", SEMI: ";",
+    };
+    const displayLabels = (labels) => {
+      if (labels.length > 4) return `${labels.length} classes`;
+      return labels.map((label) => labelMap[label] || label).join(", ");
+    };
     const lines = [
       "digraph LexerDFA {",
       '  rankdir=LR;',
@@ -386,7 +406,8 @@
       `  __start -> S${dfa.start_state};`,
     ];
     for (const st of dfa.states) {
-      const label = st.is_accepting ? `S${st.state}\\n(${st.accepts})` : `S${st.state}`;
+      if (!showState(st.state)) continue;
+      const label = `S${st.state}`;
       let shape = st.is_accepting ? "doublecircle" : "circle";
       let fill = "#ffffff";
       let color = "#64748b";
@@ -401,14 +422,12 @@
         color = "#64748b";
       }
       lines.push(
-        `  S${st.state} [shape=${shape}, style=filled, fillcolor="${fill}", color="${color}", label="${escDot(label)}"];`
+        `  S${st.state} [shape=${shape}, fixedsize=true, width=0.72, height=0.72, style=filled, fillcolor="${fill}", color="${color}", label="${escDot(label)}", xlabel="${escDot(st.is_accepting ? (st.accepts || "") : "")}"];`
       );
     }
     for (const edge of dfa.edges) {
-      const lbl =
-        edge.labels.length > 4
-          ? `${edge.labels.length} classes`
-          : edge.labels.join(", ");
+      if (usedOnly && (!usedStates.has(edge.from) || !usedStates.has(edge.to) || !usedEdges.has(`${edge.from}->${edge.to}`))) continue;
+      const lbl = displayLabels(edge.labels);
       lines.push(
         `  S${edge.from} -> S${edge.to} [label="${escDot(lbl)}"];`
       );
@@ -417,10 +436,10 @@
     return lines.join("\n");
   }
 
-  function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly) {
+  function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly, usedEdges = null) {
     const showSet = new Set();
     for (const st of automaton.states) {
-      if (!visitedOnly || visitedSet.size === 0 || visitedSet.has(st.label)) {
+      if (!visitedOnly || (usedEdges ? usedEdges.states.has(st.label) : visitedSet.has(st.label))) {
         showSet.add(st.label);
       }
     }
@@ -456,6 +475,10 @@
     }
     for (const edge of automaton.edges) {
       if (!showSet.has(edge.from) || !showSet.has(edge.to)) continue;
+      if (visitedOnly && usedEdges) {
+        if (!usedEdges.edges.has(`${edge.from}->${edge.to}|${edge.symbol}`) &&
+            !usedEdges.edges.has(`${edge.from}->${edge.to}`)) continue;
+      }
       lines.push(
         `  ${edge.from} -> ${edge.to} [label="${escDot(edge.symbol)}"];`
       );
@@ -514,10 +537,10 @@
 
       if (k === "Decl") lbl = `Decl: ${node.declared_type} ${node.name}`;
       else if (k === "Assign") lbl = `Assign: ${node.name}`;
-      else if (k === "BinaryOp") lbl = `Op: ${node.operator}`;
+      else if (k === "BinaryOp") lbl = node.operator;
       else if (k === "UnaryOp") lbl = `Unary: ${node.operator}`;
-      else if (k === "Identifier") lbl = `id: ${node.name}`;
-      else if (k === "Literal") lbl = `lit: ${node.raw_lexeme || node.value}`;
+      else if (k === "Identifier") lbl = node.name;
+      else if (k === "Literal") lbl = String(node.raw_lexeme || node.value);
       else if (k === "Break") lbl = "ruk (break)";
 
       if (annotated && node.data_type) {
@@ -784,10 +807,27 @@
     });
     addDetail(card, "Lexer DFA", false, (content) => {
       content.innerHTML = "";
-      content.appendChild(createDiagramBox("Lexer DFA", buildLexerDfaDot(dfa), {
-        searchPlaceholder: "Search state or token…",
-        height: 360,
-      }));
+      let lexerUsedOnly = true;
+      const switchEl = document.createElement("select");
+      switchEl.setAttribute("aria-label", "Lexer DFA view");
+      switchEl.innerHTML =
+        `<option value="used">Used by your code</option>` +
+        `<option value="all">All ${dfa.state_count} states</option>`;
+      const host = document.createElement("div");
+      const renderLexer = () => {
+        host.innerHTML = "";
+        host.appendChild(createDiagramBox("Lexer DFA", buildLexerDfaDot(dfa, lexerUsedOnly, p), {
+          searchPlaceholder: "Search state or token…",
+          extraControls: [switchEl],
+          height: 520,
+        }));
+      };
+      switchEl.addEventListener("change", () => {
+        lexerUsedOnly = switchEl.value === "used";
+        renderLexer();
+      });
+      content.appendChild(host);
+      renderLexer();
     });
     addDetail(card, "How the DFA was built", false, (content) => {
       const reRows = rt.token_res.map((r) => ({
@@ -872,6 +912,10 @@
     const visitedSet = new Set(visitedArr);
     const errorState =
       p4 && selectedLrParser === p.winner ? p4.error_state : null;
+    const parseStates = (p4 && p4.steps ? p4.steps : []).map((step) => {
+      const nums = (step.stack.match(/I\d+/g) || []);
+      return nums.length ? nums[nums.length - 1] : "I0";
+    });
 
     const selectEl = document.createElement("select");
     selectEl.setAttribute("aria-label", "Select LR parser automaton");
@@ -936,23 +980,27 @@
     }
 
     const canFilterVisited = visitedSet.size > 0;
-    const effectiveVisitedOnly = canFilterVisited && lrVisitedOnly;
+    let lrUsedOnly = true;
+    const lrSwitch = document.createElement("select");
+    lrSwitch.setAttribute("aria-label", "LR DFA view");
+    lrSwitch.innerHTML =
+      `<option value="used">Used by your code</option>` +
+      `<option value="all">All ${auto.state_count} states</option>`;
+    lrSwitch.addEventListener("change", () => {
+      lrUsedOnly = lrSwitch.value === "used";
+      renderLrSection(container, p, p4);
+    });
 
-    const btnToggle = document.createElement("button");
-    btnToggle.type = "button";
-    if (canFilterVisited) {
-      btnToggle.textContent = effectiveVisitedOnly
-        ? `Show all ${auto.state_count} states`
-        : `Visited states only (${visitedSet.size})`;
-      btnToggle.className = effectiveVisitedOnly ? "btn-active" : "";
-      btnToggle.addEventListener("click", () => {
-        lrVisitedOnly = !lrVisitedOnly;
-        renderLrSection(container, p, p4);
-      });
-    } else {
-      btnToggle.textContent = `Showing all ${auto.state_count} states`;
-      btnToggle.disabled = true;
-    }
+    const stepIndex = { value: 0 };
+    const stepControls = document.createElement("span");
+    stepControls.className = "lr-step-controls";
+    const prevStep = document.createElement("button");
+    prevStep.type = "button";
+    prevStep.textContent = "Previous step";
+    const nextStep = document.createElement("button");
+    nextStep.type = "button";
+    nextStep.textContent = "Next step";
+    stepControls.append(prevStep, nextStep);
 
     const inspector = document.createElement("div");
     inspector.className = "state-inspector";
@@ -972,6 +1020,19 @@
         `${label}${flags.length ? ` (${flags.join(", ")})` : ""}\n` +
         st.items.map((it) => `  ${it}`).join("\n") +
         (transText ? `\nTransitions: ${transText}` : "");
+      const neighbourLabels = new Set([label]);
+      for (const st2 of auto.states) {
+        if (st2.label === label) {
+          Object.values(st2.transitions).forEach((dst) => neighbourLabels.add(dst));
+        }
+        for (const [sym, dst] of Object.entries(st2.transitions)) {
+          if (dst === label) neighbourLabels.add(st2.label);
+        }
+      }
+      document.querySelectorAll("g.node").forEach((node) => {
+        const key = node.querySelector("title")?.textContent || "";
+        node.style.opacity = neighbourLabels.has(key) ? "1" : "0.18";
+      });
     }
 
     if (selectedLrStateLabel && stateMap.has(selectedLrStateLabel)) {
@@ -979,16 +1040,40 @@
     } else {
       inspector.textContent = "Click any state node above to inspect its LR items.";
     }
-
-    const dot = buildLrDfaDot(auto, visitedSet, errorState, effectiveVisitedOnly);
+    const usedEdges = { states: new Set(), edges: new Set() };
+    if (parseStates.length) usedEdges.states.add(parseStates[0] || "I0");
+    for (let i = 0; i < parseStates.length - 1; i++) {
+      const from = parseStates[i];
+      const to = parseStates[i + 1];
+      if (from) usedEdges.states.add(from);
+      if (to) usedEdges.states.add(to);
+      usedEdges.edges.add(`${from}->${to}`);
+    }
+    const dot = buildLrDfaDot(auto, visitedSet, errorState, lrUsedOnly && canFilterVisited, usedEdges);
     const box = createDiagramBox(`${selectedLrParser} LR DFA`, dot, {
       searchPlaceholder: "Search state (e.g. I47)…",
-      extraControls: [selectEl, btnToggle],
+      extraControls: [selectEl, lrSwitch, stepControls],
       inspectorEl: inspector,
       onNodeClick: showInspector,
-      height: 390,
+      onEmptyReset: () => {
+        selectedLrStateLabel = null;
+        inspector.textContent = "Click any state node above to inspect its LR items.";
+        document.querySelectorAll("g.node").forEach((node) => { node.style.opacity = "1"; });
+      },
+      height: 520,
     });
     container.appendChild(box);
+    const showParseStep = (index) => {
+      if (!p4 || !p4.steps || !p4.steps.length) return;
+      stepIndex.value = Math.max(0, Math.min(p4.steps.length - 1, index));
+      const step = p4.steps[stepIndex.value];
+      const state = parseStates[stepIndex.value] || "I0";
+      inspector.textContent =
+        `Step ${step.step}\nState ${state}\nStack: ${step.stack}\nAction: ${step.action}`;
+      showInspector(state);
+    };
+    prevStep.addEventListener("click", () => showParseStep(stepIndex.value - 1));
+    nextStep.addEventListener("click", () => showParseStep(stepIndex.value + 1));
   }
 
   function renderPhase3(p, p4) {
@@ -1068,7 +1153,7 @@
       }
       content.appendChild(createDiagramBox("AST", buildAstDot(p.ast, false), {
         searchPlaceholder: "Search node…",
-        height: 340,
+        height: 520,
       }));
     });
     addDetail(card, "Full parse tree", false, (content) => {
@@ -1078,7 +1163,7 @@
       }
       content.appendChild(createDiagramBox("Parse Tree", buildParseTreeDot(p.parse_tree), {
         searchPlaceholder: "Search node…",
-        height: 360,
+        height: 520,
       }));
     });
     addDetail(card, "Stack, input and action", false, (content) => {
@@ -1145,7 +1230,7 @@
       }
       content.appendChild(createDiagramBox("Annotated AST", buildAstDot(p.annotated_ast, true), {
         searchPlaceholder: "Search node or type…",
-        height: 360,
+        height: 520,
       }));
     });
     return card;

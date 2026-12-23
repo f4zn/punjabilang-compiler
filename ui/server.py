@@ -48,6 +48,67 @@ def _format_ui_floats(value: Any) -> Any:
         return [_format_ui_floats(item) for item in value]
     return value
 
+
+def _char_class(ch: str) -> str:
+    if ("A" <= ch <= "Z") or ("a" <= ch <= "z") or ch == "_":
+        return "LETTER"
+    if "0" <= ch <= "9":
+        return "DIGIT"
+    if ch == ".":
+        return "DOT"
+    if ch == '"':
+        return "QUOTE"
+    if ch == "/":
+        return "SLASH"
+    if ch == "\n":
+        return "NEWLINE"
+    if ch in (" ", "\t", "\r"):
+        return "WS"
+    mapping = {
+        "=": "EQ", "!": "BANG", "<": "LT", ">": "GT", "&": "AMP",
+        "|": "PIPE", "+": "PLUS", "-": "MINUS", "*": "STAR",
+        "%": "PERCENT", "(": "LPAREN", ")": "RPAREN",
+        "{": "LBRACE", "}": "RBRACE", ";": "SEMI",
+    }
+    return mapping.get(ch, "OTHER")
+
+
+def _add_lexer_usage(payload: dict[str, Any], code: str) -> dict[str, Any]:
+    dfa = payload.get("lexer_dfa")
+    if not isinstance(dfa, dict):
+        return payload
+    start = dfa.get("start_state", 0)
+    transitions: dict[str, dict[str, int]] = {}
+    for state_row in dfa.get("states", []):
+        transitions[str(state_row["state"])] = state_row.get("transitions", {})
+    used_states = {start}
+    used_edges: dict[str, str] = {}
+    i = 0
+    normalized = code.replace("\r\n", "\n")
+    while i < len(normalized):
+        state = start
+        j = i
+        last_accept_pos = i
+        while j < len(normalized):
+            cls = _char_class(normalized[j])
+            next_state = transitions.get(str(state), {}).get(cls)
+            if next_state is None:
+                break
+            used_states.add(int(next_state))
+            key = f"{state}->{next_state}"
+            label = used_edges.setdefault(key, cls)
+            if cls not in used_edges[key]:
+                used_edges[key] = f"{used_edges[key]},{cls}"
+            state = int(next_state)
+            j += 1
+        i = j if j > i else i + 1
+    payload["used_lexer_states"] = sorted(used_states)
+    payload["used_lexer_edges"] = [
+        {"from": int(key.split("->")[0]), "to": int(key.split("->")[1]), "labels": labels.split(",")}
+        for key, labels in used_edges.items()
+    ]
+    return payload
+
 EXAMPLE_ORDER: tuple[str, ...] = (
     "chai_naan.punj",
     "garmi.punj",
@@ -125,4 +186,6 @@ def api_example_content(filename: str) -> dict[str, str]:
 @app.post("/api/run")
 def api_run(req: RunRequest) -> dict[str, Any]:
     """Run the per-program PunjabiLang compiler pipeline and return JSON."""
-    return _format_ui_floats(run_program(req.code))
+    payload = _format_ui_floats(run_program(req.code))
+    _add_lexer_usage(payload["phases"][0], req.code)
+    return payload
