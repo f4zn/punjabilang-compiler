@@ -669,7 +669,7 @@
       btn.className = `step-pill status-${esc(effectiveStatus)}`;
       const tabMark = !reached ? "!" : (p.status === "failed" ? "✕" : "");
       btn.innerHTML =
-        `<span class="step-name">${p.phase}. ${esc(p.name)}${tabMark ? ` <span class="step-status">${tabMark}</span>` : ""}</span>`;
+        `<span class="step-name">${esc(p.name)}${tabMark ? ` <span class="step-status">${tabMark}</span>` : ""}</span>`;
       if (p.phase === activePhase) btn.classList.add("active-tab");
       btn.addEventListener("click", () => setActivePhase(p.phase));
       elProgress.appendChild(btn);
@@ -1346,12 +1346,12 @@
     const initialTheme = savedTheme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = initialTheme;
     if (elTheme) {
-      elTheme.textContent = `Theme: ${initialTheme === "dark" ? "Dark" : "Light"}`;
+      elTheme.textContent = initialTheme === "dark" ? "Light theme" : "Dark theme";
       elTheme.addEventListener("click", () => {
         const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
         document.documentElement.dataset.theme = next;
         localStorage.setItem("punjabi-theme", next);
-        elTheme.textContent = `Theme: ${next === "dark" ? "Dark" : "Light"}`;
+        elTheme.textContent = next === "dark" ? "Light theme" : "Dark theme";
         runCode();
       });
     }
@@ -1382,13 +1382,34 @@
       keywordSet = new Set(staticData.keywords || []);
       const exData = await exResp.json();
       elExample.innerHTML = "";
+      const programLabels = {
+        "chai_naan.punj": "Chai Naan",
+        "garmi.punj": "Garmi",
+        "loop.punj": "Loop",
+        "faisla.punj": "Faisla",
+        "scope.punj": "Scope",
+      };
+      const errorLabels = {
+        "error_lexical.punj": "Lexical",
+        "error_syntax.punj": "Syntax",
+        "error_semantic.punj": "Semantic",
+        "error_runtime.punj": "Runtime",
+      };
+      const programs = document.createElement("optgroup");
+      programs.label = "Programs";
+      const errors = document.createElement("optgroup");
+      errors.label = "Errors";
       for (const item of exData.examples) {
         const opt = document.createElement("option");
         opt.value = item.name;
-        opt.textContent = item.label;
+        opt.textContent = programLabels[item.name] || errorLabels[item.name] || item.name;
         if (item.name === exData.default) opt.selected = true;
-        elExample.appendChild(opt);
+        if (programLabels[item.name]) programs.appendChild(opt);
+        else if (errorLabels[item.name]) errors.appendChild(opt);
+        else elExample.appendChild(opt);
       }
+      elExample.prepend(errors);
+      elExample.prepend(programs);
       if (exData.default) {
         await loadExample(exData.default);
       } else {

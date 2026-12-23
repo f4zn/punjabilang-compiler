@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=3.1" />
+  <link rel="stylesheet" href="/static/style.css?v=3.5" />
 </head>
 <body>
   <div class="top-strip" aria-hidden="true"></div>
@@ -23,7 +23,7 @@
     <div class="control-row">
       <label for="example-select" class="sr-only">Example program</label>
       <select id="example-select" title="Choose a .punj example"></select>
-      <button id="theme-btn" type="button">Theme: Dark</button>
+      <button id="theme-btn" type="button">Light theme</button>
       <button id="run-btn" type="button" class="btn-primary">Chalao (run)</button>
     </div>
   </header>
@@ -45,10 +45,6 @@
               aria-label="PunjabiLang code editor"
             ></textarea>
           </div>
-          <footer id="status-bar" class="status-bar" aria-label="Status">
-            <div id="status-left" class="status-left">✓ Vadhiya! 0 errors, 0 warnings</div>
-            <div id="status-right" class="status-right"></div>
-          </footer>
         </div>
       </section>
 
@@ -79,8 +75,12 @@
       </div>
     </main>
   </div>
+  <footer id="status-bar" class="status-bar" aria-label="Status">
+    <div id="status-left" class="status-left">✓ Vadhiya! 0 errors, 0 warnings</div>
+    <div id="status-right" class="status-right"></div>
+  </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=3.1"></script>
+  <script src="/static/app.js?v=3.5"></script>
 </body>
 </html>
