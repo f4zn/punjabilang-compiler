@@ -159,7 +159,9 @@
     if (!rows || rows.length === 0) {
       return `<div class="notice-box">${esc(opts.emptyText || "No rows to display.")}</div>`;
     }
-    const wrapClass = opts.compact ? "table-wrap compact" : "table-wrap";
+    let wrapClass = opts.compact ? "table-wrap compact" : "table-wrap";
+    if (opts.scrollInside) wrapClass += " scroll-box";
+    if (opts.symbolTable) wrapClass = "symbol-table-wrap";
     const thead = columns.map((c) => `<th>${esc(c)}</th>`).join("");
     const tbody = rows
       .map((row) => {
@@ -187,6 +189,7 @@
     return renderTable(st.columns, st.rows, {
       emptyText: "No identifiers in symbol table.",
       compact: true,
+      symbolTable: true,
       monoCols: new Set(["Symbol", "Terminal", "DFA States", "Data Type", "Value"]),
     });
   }
@@ -607,7 +610,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `step-pill status-${esc(p.status)}`;
-      btn.innerHTML = `<span>${p.phase}. ${esc(p.name)}</span><span>${esc(statusLabel(p.status))}</span>`;
+      btn.innerHTML = `<span class="step-name">${p.phase}. ${esc(p.name)}</span><span>${esc(statusLabel(p.status))}</span>`;
       btn.addEventListener("click", () => {
         const target = document.getElementById(`phase-${p.phase}`);
         if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -651,6 +654,15 @@
   }
 
   /* ---------- Phase 1: Lexical ---------- */
+  function tokenClass(tokenType) {
+    if (keywordSet.has(tokenType)) return "Keyword";
+    if (tokenType === "id") return "Identifier";
+    if (["int", "float", "string", "sach", "jhoot", "badnum"].includes(tokenType)) return "Literal";
+    if (["=", "+", "-", "*", "/", "%", "==", "!=", "<", ">", "<=", ">=", "&&", "||", "!"].includes(tokenType)) return "Operator";
+    if (["(", ")", "{", "}", ";"].includes(tokenType)) return "Delimiter";
+    return "Literal";
+  }
+
   function renderPhase1(p) {
     const { card, body } = makePhaseCard(p);
     if (p.errors && p.errors.length) {
@@ -659,29 +671,6 @@
 
     const rt = p.regex_tree;
     const dfa = p.lexer_dfa;
-
-    // Tokens scanned from current program
-    const tokRows = p.tokens.map((t) => ({
-      "Line:Col": `L${t.line}:C${t.column}`,
-      "Token Type": t.token_type,
-      Lexeme: t.lexeme,
-      Value: t.value === null ? "—" : String(t.value),
-      "Accepting State": t.accepting_state !== null ? `S${t.accepting_state}` : "—",
-    }));
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Tokens (${tokRows.length})</h3>${renderTable(
-        ["Line:Col", "Token Type", "Lexeme", "Value", "Accepting State"],
-        tokRows,
-        { emptyText: "No tokens scanned.", compact: true, monoCols: new Set(["Line:Col", "Token Type", "Lexeme", "Value", "Accepting State"]) }
-      )}</div>`
-    );
-
-    // Phase 1 Symbol Table
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 1)</h3>${renderSymbolTable(p.symbol_table)}</div>`
-    );
 
     // Token REs + Keywords
     const reRows = rt.token_res.map((r) => ({
@@ -716,7 +705,7 @@
       `<div class="section-block"><h3>Followpos Table (${fpRows.length} positions)</h3>${renderTable(
         ["Position", "Symbol", "Rule", "Followpos"],
         fpRows,
-        { compact: true, monoCols: new Set(["Symbol", "Rule", "Followpos"]) }
+        { compact: true, scrollInside: true, monoCols: new Set(["Symbol", "Rule", "Followpos"]) }
       )}</div>`
     );
 
@@ -749,8 +738,33 @@
       "beforeend",
       `<div class="section-block"><h3>DFA Transition Table</h3>${renderTable(tCols, tRows, {
         compact: true,
+        scrollInside: true,
         monoCols: new Set(["State", ...dfa.char_classes]),
       })}</div>`
+    );
+
+    // Tokens scanned from current program
+    const tokRows = p.tokens.map((t) => ({
+      "Line:Col": `L${t.line}:C${t.column}`,
+      Class: tokenClass(t.token_type),
+      "Token Type": t.token_type,
+      Lexeme: t.lexeme,
+      Value: t.value === null ? "—" : String(t.value),
+      "Accepting State": t.accepting_state !== null ? `S${t.accepting_state}` : "—",
+    }));
+    body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="section-block"><h3>Tokens (${tokRows.length})</h3>${renderTable(
+        ["Line:Col", "Class", "Token Type", "Lexeme", "Value", "Accepting State"],
+        tokRows,
+        { emptyText: "No tokens scanned.", compact: true, monoCols: new Set(["Line:Col", "Class", "Token Type", "Lexeme", "Value", "Accepting State"]) }
+      )}</div>`
+    );
+
+    // Phase 1 Symbol Table
+    body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 1)</h3>${renderSymbolTable(p.symbol_table)}</div>`
     );
 
     return card;
@@ -1013,6 +1027,7 @@
       "beforeend",
       `<div class="section-block"><h3>${esc(p.winner)} ACTION / GOTO Table (${winTbl.states} states)</h3>${renderTable(agCols, agRows, {
         compact: true,
+        scrollInside: true,
         monoCols: new Set(agCols),
       })}</div>`
     );
@@ -1047,7 +1062,7 @@
       `<div class="section-block"><h3>Shift-Reduce Trace (${esc(p.parser_used)}, ${stepRows.length} steps)</h3>${renderTable(
         ["Step", "Stack", "Remaining Input", "Action"],
         stepRows,
-        { compact: true, monoCols: new Set(["Stack", "Remaining Input", "Action"]) }
+        { compact: true, scrollInside: true, monoCols: new Set(["Stack", "Remaining Input", "Action"]) }
       )}</div>`
     );
 

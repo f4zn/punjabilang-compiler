@@ -68,9 +68,15 @@ html, body {
   overflow-y: auto;
 }
 
+@media (min-width: 1366px) {
+  .left-pane {
+    width: 470px;
+  }
+}
+
 @media (min-width: 1600px) {
   .left-pane {
-    width: 460px;
+    width: 470px;
   }
 }
 
@@ -330,8 +336,8 @@ button:hover {
   position: sticky;
   top: 0;
   z-index: 40;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
   padding: 10px 16px;
   background: var(--bg);
@@ -339,19 +345,28 @@ button:hover {
 }
 
 .step-pill {
-  flex: 1 1 130px;
   min-width: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
+  gap: 2px;
   padding: 6px 10px;
   border: 1px solid var(--skip-border);
   background: var(--skip-bg);
   color: var(--skip-fg);
   font-size: 14px;
   font-weight: 600;
-  text-align: left;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.step-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .step-pill.status-passed {
@@ -395,7 +410,7 @@ button:hover {
 .phase-card {
   border: 1px solid var(--border-dark);
   background: var(--bg);
-  scroll-margin-top: 72px;
+  scroll-margin-top: 76px;
 }
 
 .phase-header {
@@ -497,13 +512,23 @@ button:hover {
 .table-wrap {
   width: 100%;
   max-width: 100%;
-  max-height: 420px;
-  overflow: auto;
+  overflow: visible;
   border: 1px solid var(--border-dark);
 }
 
+.table-wrap.scroll-box {
+  max-height: 420px;
+  overflow: auto;
+}
+
 .table-wrap.compact {
+  max-height: none;
+  overflow: visible;
+}
+
+.table-wrap.scroll-box.compact {
   max-height: 280px;
+  overflow: auto;
 }
 
 table.data-table {
@@ -540,6 +565,31 @@ table.data-table tr.winner-row td {
 table.data-table td.mono,
 table.data-table th.mono {
   font-family: var(--font-mono);
+}
+
+.symbol-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-dark);
+}
+
+.symbol-table-wrap table.data-table {
+  table-layout: fixed;
+  font-size: 14px;
+}
+
+.symbol-table-wrap table.data-table th,
+.symbol-table-wrap table.data-table td {
+  padding: 6px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.symbol-table-wrap table.data-table th:nth-child(5),
+.symbol-table-wrap table.data-table td:nth-child(5) {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 /* ---------- Grammar text blocks ---------- */

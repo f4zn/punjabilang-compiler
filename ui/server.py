@@ -26,6 +26,28 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 DEFAULT_EXAMPLE = "chai_naan.punj"
 
+
+def _format_ui_float(value: float) -> str:
+    """Format presentation-only float values with at least one decimal."""
+    rounded = round(float(value), 4)
+    text = f"{rounded:.4f}".rstrip("0")
+    if text.endswith("."):
+        text += "0"
+    return "0.0" if text == "-0.0" else text
+
+
+def _format_ui_floats(value: Any) -> Any:
+    """Recursively format floats before serializing UI response payloads."""
+    if isinstance(value, float):
+        return _format_ui_float(value)
+    if isinstance(value, dict):
+        return {key: _format_ui_floats(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_format_ui_floats(item) for item in value]
+    if isinstance(value, tuple):
+        return [_format_ui_floats(item) for item in value]
+    return value
+
 EXAMPLE_ORDER: tuple[str, ...] = (
     "chai_naan.punj",
     "garmi.punj",
@@ -67,7 +89,7 @@ def serve_index() -> FileResponse:
 @app.get("/api/static")
 def api_static() -> dict[str, Any]:
     """Return cached static build artefacts (lexer DFA, grammar, parsers)."""
-    return get_static_artifacts()
+    return _format_ui_floats(get_static_artifacts())
 
 
 @app.get("/api/examples")
@@ -103,4 +125,4 @@ def api_example_content(filename: str) -> dict[str, str]:
 @app.post("/api/run")
 def api_run(req: RunRequest) -> dict[str, Any]:
     """Run the per-program PunjabiLang compiler pipeline and return JSON."""
-    return run_program(req.code)
+    return _format_ui_floats(run_program(req.code))
