@@ -158,17 +158,23 @@ in visible scopes (Levenshtein edit distance <= 2).
 
 ## UI
 Left: code editor with line numbers, example picker (`.punj` files), Run
-button, program output. Right: one scrolling page with every phase in order
-and a sticky progress bar showing passed, passed with warnings, failed or not
-reached.
-1. Lexical: token REs, followpos table, lexer DFA, transition table, tokens
-2. Grammar: productions, LL(1) three-step transform & display table, FIRST/FOLLOW
-3. Parser: five-parser comparison, winner and reason, LR DFA, ACTION/GOTO
-4. Your code: stack/input/action table, parse tree, AST
-5. Semantic: grouped expandable checklist (pass/fail/warning), annotated AST
-6. Execution: program output
-Show the symbol table snapshot after phases 1, 4, 5 and 6, and the unchanged
-message in phases 2 and 3.
+button, program output. Right: one phase at a time, with six equal tabs as the
+top step navigation, Previous/Next controls, and left/right arrow-key navigation
+when the editor is not focused. Later tabs are disabled and marked Not reached.
+After Run, open phase 1, or the failed phase when there is an error.
+The active phase shows a short plain-English description, one large result,
+one small supporting line, and collapsible detail sections. Only the first
+section opens initially.
+1. Lexical: Tokens, Symbol table, Lexer DFA, How the DFA was built
+2. Grammar: Grammar rules, FIRST and FOLLOW, LL(1) version
+3. Parser: Parser comparison, LR DFA, ACTION and GOTO table
+4. Syntax: AST, Full parse tree, Stack/input/action, Symbol table
+5. Semantic: Checks performed, Symbol table, Annotated tree
+6. Execution: Final symbol table
+An Open all details control opens every detail section for the active phase;
+the choice remains while switching phases. No inner vertical scrolling is used
+for the tokens table. Followpos, transition, ACTION/GOTO and stack tables may
+scroll inside their own boxes.
 Diagrams: vendor Viz.js (Graphviz WebAssembly) in `ui/static/vendor` for
 layout, with vanilla JS for zoom, pan and search. No CDN at runtime.
 LR DFA: show the winning parser by default with a dropdown for others; draw

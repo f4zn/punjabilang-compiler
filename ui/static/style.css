@@ -35,7 +35,7 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.45;
   overflow: hidden;
 }
@@ -338,10 +338,10 @@ button:hover {
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
-  padding: 10px 16px;
+  gap: 8px;
+  padding: 8px 16px;
   background: var(--bg);
-  border-bottom: 2px solid var(--border);
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .step-pill {
@@ -351,14 +351,27 @@ button:hover {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 6px 10px;
-  border: 1px solid var(--skip-border);
-  background: var(--skip-bg);
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--skip-fg);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   text-align: center;
   white-space: nowrap;
+}
+
+.step-pill.active-tab {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  background: #edf3fc;
+}
+
+.step-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: transparent;
+  color: #9ca3af;
 }
 
 .step-name {
@@ -393,8 +406,18 @@ button:hover {
   color: var(--skip-fg);
 }
 
+.step-pill.active-tab,
+.step-pill.status-passed.active-tab,
+.step-pill.status-passed_with_warnings.active-tab,
+.step-pill.status-failed.active-tab,
+.step-pill.status-not_reached.active-tab {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  background: #edf3fc;
+}
+
 .phases-container {
-  padding: 16px;
+  padding: 24px 28px 48px;
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -408,9 +431,100 @@ button:hover {
 }
 
 .phase-card {
-  border: 1px solid var(--border-dark);
   background: var(--bg);
-  scroll-margin-top: 76px;
+  border: 0;
+  padding: 0;
+}
+
+.phase-card[hidden] {
+  display: none;
+}
+
+.phase-card .phase-intro {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 16px;
+  border: 0;
+  padding: 0;
+}
+
+.phase-result {
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.phase-support {
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.phase-navigation {
+  position: sticky;
+  top: 74px;
+  z-index: 30;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 28px;
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.phase-navigation button {
+  font-size: 16px;
+  background: #fff;
+  border-color: #d1d5db;
+}
+
+.phase-navigation button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.phase-details {
+  border: 0;
+  border-top: 1px solid #e5e7eb;
+  margin: 0;
+  padding: 14px 0;
+}
+
+.phase-details:last-child {
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.phase-details > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 4px 0;
+}
+
+.phase-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.phase-details > summary::before {
+  content: "›";
+  display: inline-block;
+  width: 18px;
+  color: var(--accent);
+  transition: transform 120ms ease;
+}
+
+.phase-details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.details-content {
+  padding-top: 12px;
+  font-size: 16px;
 }
 
 .phase-header {
@@ -513,7 +627,7 @@ button:hover {
   width: 100%;
   max-width: 100%;
   overflow: visible;
-  border: 1px solid var(--border-dark);
+  border: 0;
 }
 
 .table-wrap.scroll-box {
@@ -547,13 +661,14 @@ table.data-table th {
   font-weight: 700;
   text-align: left;
   padding: 7px 10px;
-  border: 1px solid #325aa3;
+  border: 0;
   white-space: nowrap;
 }
 
 table.data-table td {
-  padding: 6px 10px;
-  border: 1px solid #64748b;
+  padding: 7px 10px;
+  border: 0;
+  border-bottom: 1px solid #e5e7eb;
   vertical-align: top;
 }
 
@@ -571,7 +686,7 @@ table.data-table th.mono {
   width: 100%;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--border-dark);
+  border: 0;
 }
 
 .symbol-table-wrap table.data-table {

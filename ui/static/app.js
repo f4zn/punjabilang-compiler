@@ -21,6 +21,8 @@
   let selectedLrParser = null;
   let lrVisitedOnly = true;
   let selectedLrStateLabel = null;
+  let activePhase = 1;
+  let openAllChoice = false;
 
   const elExample = document.getElementById("example-select");
   const elRunBtn = document.getElementById("run-btn");
@@ -603,41 +605,123 @@
     }
   }
 
-  /* ---------- Sticky Progress Bar ---------- */
+  /* ---------- Phase tabs and detail layout ---------- */
   function renderProgressBar(progress) {
     elProgress.innerHTML = "";
     for (const p of progress) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `step-pill status-${esc(p.status)}`;
-      btn.innerHTML = `<span class="step-name">${p.phase}. ${esc(p.name)}</span><span>${esc(statusLabel(p.status))}</span>`;
-      btn.addEventListener("click", () => {
-        const target = document.getElementById(`phase-${p.phase}`);
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      const reached =
+        p.status !== "not_reached" &&
+        (!lastRun || !lastRun.failed_phase || p.phase <= lastRun.failed_phase);
+      const effectiveStatus = reached ? p.status : "not_reached";
+      if (!reached) btn.disabled = true;
+      btn.className = `step-pill status-${esc(effectiveStatus)}`;
+      btn.innerHTML =
+        `<span class="step-name">${p.phase}. ${esc(p.name)}</span>` +
+        `<span>${reached ? esc(statusLabel(p.status)) : "Not reached"}</span>`;
+      if (p.phase === activePhase) btn.classList.add("active-tab");
+      btn.addEventListener("click", () => setActivePhase(p.phase));
       elProgress.appendChild(btn);
     }
   }
 
-  /* ---------- Phase Card Shell ---------- */
-  function makePhaseCard(phaseObj) {
+  function getReachedCount() {
+    if (!lastRun) return 0;
+    return lastRun.failed_phase ? lastRun.failed_phase : 6;
+  }
+
+  function makePhaseCard(phaseObj, sentence, result, support) {
     const card = document.createElement("section");
     card.id = `phase-${phaseObj.phase}`;
     card.className = "phase-card";
+    card.innerHTML =
+      `<p class="phase-intro">${esc(sentence)}</p>` +
+      `<div class="phase-result" role="heading" aria-level="2">${esc(result)}</div>` +
+      `<p class="phase-support">${esc(support)}</p>`;
+    return card;
+  }
 
-    const header = document.createElement("div");
-    header.className = "phase-header";
-    header.innerHTML = `<h2>Phase ${phaseObj.phase}: ${esc(phaseObj.name)}</h2><span class="status-badge status-${esc(phaseObj.status)}">${esc(statusLabel(phaseObj.status))}</span>`;
+  function addDetail(card, title, open, buildContent) {
+    const details = document.createElement("details");
+    details.className = "phase-details";
+    details.open = false;
+    const summary = document.createElement("summary");
+    summary.textContent = title;
+    details.appendChild(summary);
+    const content = document.createElement("div");
+    content.className = "details-content";
+    details.appendChild(content);
+    let built = false;
+    const build = () => {
+      if (built) return;
+      built = true;
+      buildContent(content);
+    };
+    details.addEventListener("toggle", () => {
+      if (details.open) build();
+    });
+    details._buildDetail = build;
+    card.appendChild(details);
+    return details;
+  }
 
-    const intro = document.createElement("p");
-    intro.className = "phase-intro";
-    intro.textContent = PHASE_INTROS[phaseObj.phase] || "";
+  function syncOpenAllChoice() {
+    document.querySelectorAll("#phases-container .phase-card").forEach((card) => {
+      card.hidden = Number(card.id.slice(-1)) !== activePhase;
+    });
+    const activeCard = document.getElementById(`phase-${activePhase}`);
+    if (!activeCard) return;
+    const sections = [...activeCard.querySelectorAll(".phase-details")];
+    sections.forEach((details, index) => {
+      details.open = openAllChoice || index === 0;
+      if (details.open && typeof details._buildDetail === "function") {
+        details._buildDetail();
+      }
+    });
+    const openAllBtn = document.getElementById("open-all-details");
+    if (openAllBtn) {
+      openAllBtn.textContent = openAllChoice ? "Close details" : "Open all details";
+      openAllBtn.setAttribute("aria-pressed", openAllChoice ? "true" : "false");
+    }
+  }
 
-    const body = document.createElement("div");
-    body.className = "phase-body";
+  function setActivePhase(phase) {
+    activePhase = phase;
+    syncOpenAllChoice();
+    renderProgressBar(lastRun ? lastRun.progress : []);
+    const activeTab = elProgress.querySelector(".active-tab");
+    if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
 
-    card.append(header, intro, body);
-    return { card, body };
+  function renderPhaseNavigation() {
+    const existing = document.getElementById("phase-navigation");
+    if (existing) existing.remove();
+    const nav = document.createElement("div");
+    nav.id = "phase-navigation";
+    nav.className = "phase-navigation";
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.textContent = "Previous";
+    prev.disabled = activePhase <= 1;
+    prev.addEventListener("click", () => setActivePhase(activePhase - 1));
+    const openAll = document.createElement("button");
+    openAll.id = "open-all-details";
+    openAll.type = "button";
+    openAll.textContent = openAllChoice ? "Close details" : "Open all details";
+    openAll.addEventListener("click", () => {
+      openAllChoice = !openAllChoice;
+      syncOpenAllChoice();
+    });
+    const next = document.createElement("button");
+    next.type = "button";
+    next.textContent = "Next phase";
+    const reachedCount = getReachedCount();
+    next.disabled = activePhase >= reachedCount;
+    next.addEventListener("click", () => setActivePhase(activePhase + 1));
+    nav.append(prev, openAll, next);
+    elPhases.before(nav);
   }
 
   function renderInlineErrors(errors) {
@@ -664,86 +748,19 @@
   }
 
   function renderPhase1(p) {
-    const { card, body } = makePhaseCard(p);
-    if (p.errors && p.errors.length) {
-      body.insertAdjacentHTML("beforeend", renderInlineErrors(p.errors));
-    }
-
     const rt = p.regex_tree;
     const dfa = p.lexer_dfa;
-
-    // Token REs + Keywords
-    const reRows = rt.token_res.map((r) => ({
-      Priority: r.priority,
-      Rule: r.token_kind,
-      Category: r.category,
-      "Regular Expression": r.display_regex,
-    }));
-    const kwChips = p.keywords.map((k) => `<span class="kw-chip">${esc(k)}</span>`).join("");
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Token Regular Expressions (over 23 disjoint character classes)</h3>${renderTable(
-        ["Priority", "Rule", "Category", "Regular Expression"],
-        reRows,
-        { compact: true, monoCols: new Set(["Rule", "Regular Expression"]) }
-      )}</div>`
-    );
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Keyword Lookup Table (scanned as <code>id</code>, then resolved)</h3><div class="keyword-chips">${kwChips}</div></div>`
+    const firstError = p.errors && p.errors[0];
+    const result = firstError
+      ? `Line ${firstError.line}: ${firstError.message}`
+      : `${p.tokens.length} tokens found`;
+    const card = makePhaseCard(
+      p,
+      "The source text is split into keywords, identifiers, numbers, operators and delimiters.",
+      result,
+      firstError ? "Lexical error" : "Longest match with the lexer DFA"
     );
 
-    // Followpos table
-    const fpRows = rt.followpos_table.map((r) => ({
-      Position: r.position,
-      Symbol: r.symbol,
-      Rule: r.rule,
-      Followpos: `{${r.followpos.join(", ")}}`,
-    }));
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Followpos Table (${fpRows.length} positions)</h3>${renderTable(
-        ["Position", "Symbol", "Rule", "Followpos"],
-        fpRows,
-        { compact: true, scrollInside: true, monoCols: new Set(["Symbol", "Rule", "Followpos"]) }
-      )}</div>`
-    );
-
-    // Lexer DFA Diagram
-    const dfaSection = document.createElement("div");
-    dfaSection.className = "section-block";
-    dfaSection.innerHTML = `<h3>Lexer DFA (${dfa.state_count} states, start = S${dfa.start_state})</h3>`;
-    dfaSection.appendChild(
-      createDiagramBox("Lexer DFA", buildLexerDfaDot(dfa), {
-        searchPlaceholder: "Search state or token (e.g. S21, badnum)…",
-        height: 360,
-      })
-    );
-    body.appendChild(dfaSection);
-
-    // Transition Table
-    const tCols = ["State", "Accepting", ...dfa.char_classes];
-    const tRows = dfa.states.map((st) => {
-      const row = {
-        State: `S${st.state}`,
-        Accepting: st.is_accepting ? `${st.accepts} (${st.category})` : "—",
-      };
-      for (const cls of dfa.char_classes) {
-        const dst = st.transitions[cls];
-        row[cls] = dst !== undefined ? `S${dst}` : "";
-      }
-      return row;
-    });
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>DFA Transition Table</h3>${renderTable(tCols, tRows, {
-        compact: true,
-        scrollInside: true,
-        monoCols: new Set(["State", ...dfa.char_classes]),
-      })}</div>`
-    );
-
-    // Tokens scanned from current program
     const tokRows = p.tokens.map((t) => ({
       "Line:Col": `L${t.line}:C${t.column}`,
       Class: tokenClass(t.token_type),
@@ -752,20 +769,48 @@
       Value: t.value === null ? "—" : String(t.value),
       "Accepting State": t.accepting_state !== null ? `S${t.accepting_state}` : "—",
     }));
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Tokens (${tokRows.length})</h3>${renderTable(
+    addDetail(card, "Tokens", true, (content) => {
+      content.innerHTML = renderTable(
         ["Line:Col", "Class", "Token Type", "Lexeme", "Value", "Accepting State"],
         tokRows,
         { emptyText: "No tokens scanned.", compact: true, monoCols: new Set(["Line:Col", "Class", "Token Type", "Lexeme", "Value", "Accepting State"]) }
-      )}</div>`
-    );
-
-    // Phase 1 Symbol Table
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 1)</h3>${renderSymbolTable(p.symbol_table)}</div>`
-    );
+      );
+    });
+    addDetail(card, "Symbol table", false, (content) => {
+      content.innerHTML = renderSymbolTable(p.symbol_table);
+    });
+    addDetail(card, "Lexer DFA", false, (content) => {
+      content.innerHTML = "";
+      content.appendChild(createDiagramBox("Lexer DFA", buildLexerDfaDot(dfa), {
+        searchPlaceholder: "Search state or token…",
+        height: 360,
+      }));
+    });
+    addDetail(card, "How the DFA was built", false, (content) => {
+      const reRows = rt.token_res.map((r) => ({
+        Priority: r.priority,
+        Rule: r.token_kind,
+        Category: r.category,
+        "Regular Expression": r.display_regex,
+      }));
+      const fpRows = rt.followpos_table.map((r) => ({
+        Position: r.position,
+        Symbol: r.symbol,
+        Rule: r.rule,
+        Followpos: `{${r.followpos.join(", ")}}`,
+      }));
+      const tCols = ["State", "Accepting", ...dfa.char_classes];
+      const tRows = dfa.states.map((st) => {
+        const row = { State: `S${st.state}`, Accepting: st.is_accepting ? `${st.accepts} (${st.category})` : "—" };
+        for (const cls of dfa.char_classes) row[cls] = st.transitions[cls] !== undefined ? `S${st.transitions[cls]}` : "";
+        return row;
+      });
+      content.innerHTML =
+        `<h3>Token Regular Expressions</h3>${renderTable(["Priority", "Rule", "Category", "Regular Expression"], reRows, { compact: true })}` +
+        `<h3>Keyword Lookup Table</h3><div class="keyword-chips">${p.keywords.map((k) => `<span class="kw-chip">${esc(k)}</span>`).join("")}</div>` +
+        `<h3>Followpos Table (${fpRows.length} positions)</h3>${renderTable(["Position", "Symbol", "Rule", "Followpos"], fpRows, { compact: true, scrollInside: true })}` +
+        `<h3>DFA Transition Table</h3>${renderTable(tCols, tRows, { compact: true, scrollInside: true, monoCols: new Set(["State", ...dfa.char_classes]) })}`;
+    });
 
     return card;
   }
@@ -776,66 +821,35 @@
   }
 
   function renderPhase2(p) {
-    const { card, body } = makePhaseCard(p);
     const g = p.grammar;
     const ll1d = p.ll1_display;
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Original Grammar (${g.production_count} productions, ${g.non_terminal_count} non-terminals, ${g.terminal_count} terminals)</h3><div class="grammar-box"><pre class="grammar-pre">${esc(renderGrammarGroupedText(g))}</pre></div></div>`
-    );
-
-    const ft = ll1d.final_ll1_table;
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block">
-        <h3>LL(1) Three-Step Display Transformation (display only)</h3>
-        <div class="notice-box">${esc(ll1d.display_only_note)} Final left-factored table status: <strong>${ft.is_conflict_free ? "Conflict-free (0 conflicts)" : `${ft.conflict_count} conflict(s)`}</strong>.</div>
-        <div class="grammar-grid" style="margin-top:8px;">
-          <div class="grammar-box"><h4>Step 1: Original Grammar</h4><pre class="grammar-pre">${esc(renderGrammarGroupedText(ll1d.step_1_original))}</pre></div>
-          <div class="grammar-box"><h4>Step 2: Left Recursion Removed (${ll1d.step_2_left_recursion_removed.non_terminal_count} NTs)</h4><pre class="grammar-pre">${esc(renderGrammarGroupedText(ll1d.step_2_left_recursion_removed))}</pre></div>
-          <div class="grammar-box"><h4>Step 3: Left Factored (${ll1d.step_3_left_factored.non_terminal_count} NTs)</h4><pre class="grammar-pre">${esc(renderGrammarGroupedText(ll1d.step_3_left_factored))}</pre></div>
-        </div>
-      </div>`
-    );
-
-    // Final LL(1) display table (non-empty cells per row)
-    const ll1Cols = ["Non-Terminal", ...ft.terminals];
-    const ll1Rows = ft.non_terminals.map((nt) => {
-      const row = { "Non-Terminal": nt };
-      for (const t of ft.terminals) {
-        const entries = (ft.table[nt] && ft.table[nt][t]) || [];
-        row[t] = entries.join(" | ");
-      }
-      return row;
+    const card = makePhaseCard(p, "The CFG is prepared for syntax analysis.", `${g.production_count} grammar rules`, `${g.non_terminal_count} non-terminals and ${g.terminal_count} terminals`);
+    addDetail(card, "Grammar rules", true, (content) => {
+      content.innerHTML = `<pre class="grammar-pre">${esc(renderGrammarGroupedText(g))}</pre>`;
     });
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Step 3 LL(1) Parsing Table (display only)</h3>${renderTable(ll1Cols, ll1Rows, {
-        compact: true,
-        monoCols: new Set(ll1Cols),
-      })}</div>`
-    );
-
-    // FIRST and FOLLOW
-    const ffRows = p.first_follow.table.map((r) => ({
-      "Non-Terminal": r.non_terminal,
-      "FIRST ( )": `{ ${r.first.join(", ")} }`,
-      "FOLLOW ( )": `{ ${r.follow.join(", ")} }`,
-    }));
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>FIRST &amp; FOLLOW Sets</h3>${renderTable(
-        ["Non-Terminal", "FIRST ( )", "FOLLOW ( )"],
-        ffRows,
-        { monoCols: new Set(["Non-Terminal", "FIRST ( )", "FOLLOW ( )"]) }
-      )}</div>`
-    );
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 2)</h3>${renderSymbolTable(p.symbol_table)}</div>`
-    );
+    const ft = ll1d.final_ll1_table;
+    addDetail(card, "FIRST and FOLLOW", false, (content) => {
+      const ffRows = p.first_follow.table.map((r) => ({
+        "Non-Terminal": r.non_terminal,
+        "FIRST": `{ ${r.first.join(", ")} }`,
+        "FOLLOW": `{ ${r.follow.join(", ")} }`,
+      }));
+      content.innerHTML = renderTable(["Non-Terminal", "FIRST", "FOLLOW"], ffRows, { compact: true });
+    });
+    addDetail(card, "LL(1) version", false, (content) => {
+      const ll1Cols = ["Non-Terminal", ...ft.terminals];
+      const ll1Rows = ft.non_terminals.map((nt) => {
+        const row = { "Non-Terminal": nt };
+        for (const t of ft.terminals) row[t] = (ft.table[nt] && ft.table[nt][t] || []).join(" | ");
+        return row;
+      });
+      content.innerHTML =
+        `<p class="muted-note">${esc(ll1d.display_only_note)} Final left-factored table: ${ft.is_conflict_free ? "Conflict-free" : `${ft.conflict_count} conflict(s)`}.</p>` +
+        `<h3>Step 1: Original Grammar</h3><pre class="grammar-pre">${esc(renderGrammarGroupedText(ll1d.step_1_original))}</pre>` +
+        `<h3>Step 2: Left Recursion Removed</h3><pre class="grammar-pre">${esc(renderGrammarGroupedText(ll1d.step_2_left_recursion_removed))}</pre>` +
+        `<h3>Step 3: Left Factored</h3><pre class="grammar-pre">${esc(renderGrammarGroupedText(ll1d.step_3_left_factored))}</pre>` +
+        `<h3>Final LL(1) Parsing Table</h3>${renderTable(ll1Cols, ll1Rows, { compact: true, monoCols: new Set(ll1Cols) })}`;
+    });
     return card;
   }
 
@@ -975,8 +989,12 @@
   }
 
   function renderPhase3(p, p4) {
-    const { card, body } = makePhaseCard(p);
-
+    const card = makePhaseCard(
+      p,
+      "Five parser methods are compared, and the most suitable one is selected.",
+      `${p.winner} selected`,
+      p.selection_reason
+    );
     const compRows = p.comparison.map((row) => ({
       _rowClass: row.parser === p.winner ? "winner-row" : "",
       Parser: row.parser === p.winner ? `${row.parser} ★` : row.parser,
@@ -990,27 +1008,16 @@
       },
       Reason: row.reason,
     }));
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Five-Parser Comparison (Original Grammar)</h3>${renderTable(
+    addDetail(card, "Parser comparison", true, (content) => {
+      content.innerHTML = renderTable(
         ["Parser", "States", "Table Size", "Build Time (ms)", "Parse Steps", "Conflicts", "Status", "Reason"],
         compRows,
         { monoCols: new Set(["States", "Table Size", "Build Time (ms)", "Parse Steps", "Conflicts"]) }
-      )}</div>`
-    );
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="winner-banner"><strong>Winner: ${esc(p.winner)}</strong> — ${esc(p.selection_reason)}</div>`
-    );
-
-    const lrHost = document.createElement("div");
-    lrHost.className = "section-block";
-    body.appendChild(lrHost);
-    renderLrSection(lrHost, p, p4);
-
-    // Winner ACTION / GOTO table
+      );
+    });
+    addDetail(card, "LR DFA", false, (content) => {
+      renderLrSection(content, p, p4);
+    });
     const winTbl = p.parsers[p.winner];
     const agCols = ["State", ...winTbl.terminals, ...winTbl.non_terminals];
     const agRows = [];
@@ -1023,171 +1030,141 @@
       for (const nt of winTbl.non_terminals) row[nt] = gotoRow[nt] || "";
       agRows.push(row);
     }
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>${esc(p.winner)} ACTION / GOTO Table (${winTbl.states} states)</h3>${renderTable(agCols, agRows, {
+    addDetail(card, "ACTION and GOTO table", false, (content) => {
+      content.innerHTML = `<h3>${esc(p.winner)} (${winTbl.states} states)</h3>` + renderTable(agCols, agRows, {
         compact: true,
         scrollInside: true,
         monoCols: new Set(agCols),
-      })}</div>`
-    );
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 3)</h3>${renderSymbolTable(p.symbol_table)}</div>`
-    );
+      });
+    });
     return card;
   }
 
   /* ---------- Phase 4: Syntax ---------- */
   function renderPhase4(p) {
-    const { card, body } = makePhaseCard(p);
     if (p.status === "not_reached") {
-      body.innerHTML = `<div class="notice-box">Not reached — fix earlier errors first.</div>`;
-      return card;
+      return makePhaseCard(p, "The selected parser has not reached syntax analysis.", "Not reached", "Fix the earlier phase first.");
     }
-
-    if (p.errors && p.errors.length) {
-      body.insertAdjacentHTML("beforeend", renderInlineErrors(p.errors));
-    }
-
+    const firstError = p.errors && p.errors[0];
+    const card = makePhaseCard(
+      p,
+      "The winning parser checks the token stream and builds the syntax structures.",
+      firstError ? `Line ${firstError.line}: ${firstError.message}` : "Your code is valid",
+      firstError ? "Syntax error" : `${p.steps ? p.steps.length : 0} parser steps`
+    );
     const stepRows = p.steps.map((s) => ({
       Step: s.step,
       Stack: s.stack,
       "Remaining Input": s.input,
       Action: s.action,
     }));
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Shift-Reduce Trace (${esc(p.parser_used)}, ${stepRows.length} steps)</h3>${renderTable(
+    addDetail(card, "AST", true, (content) => {
+      if (!p.ast) {
+        content.innerHTML = `<div class="notice-box">AST not reached.</div>`;
+        return;
+      }
+      content.appendChild(createDiagramBox("AST", buildAstDot(p.ast, false), {
+        searchPlaceholder: "Search node…",
+        height: 340,
+      }));
+    });
+    addDetail(card, "Full parse tree", false, (content) => {
+      if (!p.parse_tree) {
+        content.innerHTML = `<div class="notice-box">Parse tree not reached.</div>`;
+        return;
+      }
+      content.appendChild(createDiagramBox("Parse Tree", buildParseTreeDot(p.parse_tree), {
+        searchPlaceholder: "Search node…",
+        height: 360,
+      }));
+    });
+    addDetail(card, "Stack, input and action", false, (content) => {
+      content.innerHTML = renderTable(
         ["Step", "Stack", "Remaining Input", "Action"],
         stepRows,
         { compact: true, scrollInside: true, monoCols: new Set(["Stack", "Remaining Input", "Action"]) }
-      )}</div>`
-    );
-
-    if (p.parse_tree) {
-      const ptSec = document.createElement("div");
-      ptSec.className = "section-block";
-      ptSec.innerHTML = `<h3>Parse Tree</h3>`;
-      ptSec.appendChild(
-        createDiagramBox("Parse Tree", buildParseTreeDot(p.parse_tree), {
-          searchPlaceholder: "Search node…",
-          height: 360,
-        })
       );
-      body.appendChild(ptSec);
-    }
-
-    if (p.ast) {
-      const astSec = document.createElement("div");
-      astSec.className = "section-block";
-      astSec.innerHTML = `<h3>Abstract Syntax Tree (AST)</h3>`;
-      astSec.appendChild(
-        createDiagramBox("AST", buildAstDot(p.ast, false), {
-          searchPlaceholder: "Search node…",
-          height: 340,
-        })
-      );
-      body.appendChild(astSec);
-    }
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 4)</h3>${renderSymbolTable(p.symbol_table)}</div>`
-    );
+    });
+    addDetail(card, "Symbol table", false, (content) => {
+      content.innerHTML = renderSymbolTable(p.symbol_table);
+    });
     return card;
   }
 
   /* ---------- Phase 5: Semantic ---------- */
   function renderPhase5(p) {
-    const { card, body } = makePhaseCard(p);
     if (p.status === "not_reached") {
-      body.innerHTML = `<div class="notice-box">Not reached — fix earlier errors first.</div>`;
-      return card;
+      return makePhaseCard(p, "Static semantic analysis has not been reached.", "Not reached", "Fix the earlier phase first.");
     }
-
-    if (p.errors && p.errors.length) {
-      body.insertAdjacentHTML("beforeend", renderInlineErrors(p.errors));
-    }
-
-    const chkSec = document.createElement("div");
-    chkSec.className = "section-block";
-    chkSec.innerHTML = `<h3>Semantic Checklist</h3>`;
-    for (const grp of p.checklist) {
-      const det = document.createElement("details");
-      det.className = "checklist-group";
-      det.open = true;
-      const summary = document.createElement("summary");
-      summary.innerHTML =
-        `<span>${esc(grp.category)}</span>` +
-        `<span class="checklist-counts">` +
-        `<span>pass: ${grp.passed}, fail: ${grp.failed}, warn: ${grp.warnings}</span>` +
-        `<span class="status-badge status-${esc(grp.status)}">${esc(statusLabel(grp.status))}</span>` +
-        `</span>`;
-      det.appendChild(summary);
-      const ul = document.createElement("ul");
-      ul.className = "checklist-items";
-      if (grp.checks.length === 0) {
-        ul.innerHTML = `<li class="muted-note">No checks required for this program.</li>`;
-      } else {
-        for (const c of grp.checks) {
-          const li = document.createElement("li");
-          li.innerHTML =
-            `<span class="status-badge status-${esc(c.result)}">${esc(statusLabel(c.result))}</span>` +
-            `<span class="mono">L${esc(c.line)}</span>` +
-            `<span>${esc(c.message)}</span>`;
-          ul.appendChild(li);
-        }
-      }
-      det.appendChild(ul);
-      chkSec.appendChild(det);
-    }
-    body.appendChild(chkSec);
-
-    if (p.annotated_ast) {
-      const astSec = document.createElement("div");
-      astSec.className = "section-block";
-      astSec.innerHTML = `<h3>Annotated AST (with types &amp; scopes)</h3>`;
-      astSec.appendChild(
-        createDiagramBox("Annotated AST", buildAstDot(p.annotated_ast, true), {
-          searchPlaceholder: "Search node or type…",
-          height: 360,
-        })
-      );
-      body.appendChild(astSec);
-    }
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 5)</h3>${renderSymbolTable(p.symbol_table)}</div>`
+    const errorCount = p.errors ? p.errors.length : 0;
+    const firstError = p.errors && p.errors[0];
+    const card = makePhaseCard(
+      p,
+      "Names, types, scopes and language rules are checked across the AST.",
+      errorCount === 0 ? "No errors" : `${errorCount} errors found`,
+      errorCount === 0 ? "Semantic checks completed" : "Semantic error"
     );
+    addDetail(card, "Checks performed", true, (content) => {
+      for (const grp of p.checklist) {
+        const det = document.createElement("details");
+        det.className = "checklist-group";
+        det.open = false;
+        const summary = document.createElement("summary");
+        summary.innerHTML =
+          `<span>${esc(grp.category)}</span>` +
+          `<span class="checklist-counts"><span>pass: ${grp.passed}, fail: ${grp.failed}, warn: ${grp.warnings}</span></span>`;
+        det.appendChild(summary);
+        const ul = document.createElement("ul");
+        ul.className = "checklist-items";
+        if (grp.checks.length === 0) {
+          ul.innerHTML = `<li class="muted-note">Not needed</li>`;
+        } else {
+          for (const c of grp.checks) {
+            const li = document.createElement("li");
+            li.innerHTML =
+              `<span class="status-badge status-${esc(c.result)}">${esc(statusLabel(c.result))}</span>` +
+              `<span class="mono">L${esc(c.line)}</span>` +
+              `<span>${esc(c.message)}</span>`;
+            ul.appendChild(li);
+          }
+        }
+        det.appendChild(ul);
+        content.appendChild(det);
+      }
+    });
+    addDetail(card, "Symbol table", false, (content) => {
+      content.innerHTML = renderSymbolTable(p.symbol_table);
+    });
+    addDetail(card, "Annotated tree", false, (content) => {
+      if (!p.annotated_ast) {
+        content.innerHTML = `<div class="notice-box">Annotated AST not reached.</div>`;
+        return;
+      }
+      content.appendChild(createDiagramBox("Annotated AST", buildAstDot(p.annotated_ast, true), {
+        searchPlaceholder: "Search node or type…",
+        height: 360,
+      }));
+    });
     return card;
   }
 
   /* ---------- Phase 6: Execution ---------- */
   function renderPhase6(p) {
-    const { card, body } = makePhaseCard(p);
     if (p.status === "not_reached") {
-      body.innerHTML = `<div class="notice-box">Not reached — fix earlier errors first.</div>`;
-      return card;
+      return makePhaseCard(p, "The program has not reached execution.", "Not reached", "Fix the earlier phase first.");
     }
-
-    if (p.errors && p.errors.length) {
-      body.insertAdjacentHTML("beforeend", renderInlineErrors(p.errors));
-    }
-
+    const firstError = p.errors && p.errors[0];
     const outText =
       p.output && p.output.length > 0 ? p.output.join("\n") : "(No output printed)";
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Program Output (loop iterations: ${esc(p.loop_iterations)})</h3><pre class="output-box">${esc(outText)}</pre></div>`
+    const card = makePhaseCard(
+      p,
+      "The annotated AST is executed and printed values are collected.",
+      firstError ? `Line ${firstError.line}: ${firstError.message}` : outText,
+      firstError ? "Execution error" : `${p.loop_iterations || 0} loop iterations`
     );
-
-    body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="section-block"><h3>Symbol Table Snapshot (Phase 6 — Final)</h3>${renderSymbolTable(p.symbol_table)}</div>`
-    );
+    addDetail(card, "Final symbol table", true, (content) => {
+      content.innerHTML = renderSymbolTable(p.symbol_table);
+    });
     return card;
   }
 
@@ -1206,6 +1183,7 @@
       lrVisitedOnly = true;
       selectedLrStateLabel = null;
       selectedLrParser = run.phases[2].winner;
+      activePhase = run.failed_phase || 1;
 
       renderLeftOutputAndDiagnostics(run);
       renderProgressBar(run.progress);
@@ -1220,6 +1198,8 @@
         renderPhase5(p5),
         renderPhase6(p6)
       );
+      renderPhaseNavigation();
+      syncOpenAllChoice();
     } catch (err) {
       elPhases.innerHTML = `<div class="inline-error-box">Failed to run compiler: ${esc(err.message)}</div>`;
     } finally {
@@ -1244,6 +1224,13 @@
         e.preventDefault();
         runCode();
       }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (document.activeElement === elEditor) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const reachedCount = getReachedCount();
+      if (e.key === "ArrowLeft" && activePhase > 1) setActivePhase(activePhase - 1);
+      if (e.key === "ArrowRight" && activePhase < reachedCount) setActivePhase(activePhase + 1);
     });
     elRunBtn.addEventListener("click", runCode);
     elExample.addEventListener("change", () => loadExample(elExample.value));
