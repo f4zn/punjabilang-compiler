@@ -726,15 +726,14 @@
     return lastRun.failed_phase ? lastRun.failed_phase : 6;
   }
 
-  function makePhaseCard(phaseObj, sentence, result, support) {
+  function makePhaseCard(phaseObj, result, sentence) {
     const card = document.createElement("section");
     card.id = `phase-${phaseObj.phase}`;
     card.className = "phase-card";
     card.innerHTML =
       `<div class="phase-heading-row"><div class="phase-heading-copy">` +
-      `<p class="phase-intro">${esc(sentence)}</p>` +
       `<div class="phase-result" role="heading" aria-level="2">${esc(result)}</div>` +
-      `<p class="phase-support">${esc(support)}</p></div>` +
+      `<p class="phase-intro">${esc(sentence)}</p></div>` +
       `<button id="open-all-details" class="open-all-button" type="button">Open all</button></div>`;
     const openAll = card.querySelector("#open-all-details");
     openAll.addEventListener("click", () => {
@@ -868,9 +867,8 @@
       : `${p.tokens.length} tokens found`;
     const card = makePhaseCard(
       p,
-      "The source text is split into keywords, identifiers, numbers, operators and delimiters.",
       firstError ? `Ghalti (error): line ${firstError.line}` : result,
-      firstError ? "Lexical error" : "Longest match with the lexer DFA"
+      firstError ? firstError.message : "Your code is split into words, called tokens."
     );
 
     const tokRows = p.tokens.map((t) => ({
@@ -951,7 +949,53 @@
   function renderPhase2(p) {
     const g = p.grammar;
     const ll1d = p.ll1_display;
-    const card = makePhaseCard(p, "The CFG is prepared for syntax analysis.", `${g.production_count} grammar rules`, `${g.non_terminal_count} non-terminals and ${g.terminal_count} terminals`);
+    const card = makePhaseCard(p, `${g.production_count} grammar rules`, "The rules that decide which programs are valid.");
+    addDetail(card, "Language definition", false, (content) => {
+      const keywordRows = [
+        { Keyword: "shuru", Meaning: "begin", "Used for": "Start of a program" },
+        { Keyword: "mukao", Meaning: "finish it", "Used for": "End of a program" },
+        { Keyword: "rakh", Meaning: "keep", "Used for": "Declare a new variable" },
+        { Keyword: "badal", Meaning: "change", "Used for": "Give a variable a new value" },
+        { Keyword: "dass", Meaning: "tell", "Used for": "Print a value" },
+        { Keyword: "vekh", Meaning: "look", "Used for": "If" },
+        { Keyword: "warna", Meaning: "otherwise", "Used for": "Else; warna vekh is else-if" },
+        { Keyword: "dohra", Meaning: "repeat", "Used for": "While loop" },
+        { Keyword: "ruk", Meaning: "stop", "Used for": "Break out of a loop" },
+        { Keyword: "ginti", Meaning: "counting", "Used for": "Integer type" },
+        { Keyword: "ashari", Meaning: "decimal", "Used for": "Float type" },
+        { Keyword: "lafz", Meaning: "word", "Used for": "String type" },
+        { Keyword: "faisla", Meaning: "decision", "Used for": "Boolean type" },
+        { Keyword: "sach", Meaning: "true", "Used for": "Boolean value" },
+        { Keyword: "jhoot", Meaning: "false", "Used for": "Boolean value" },
+      ];
+      content.innerHTML =
+        `<h3>Keywords</h3>${renderTable(["Keyword", "Meaning", "Used for"], keywordRows, { compact: true })}` +
+        `<h3>Token rules</h3>${renderTable(
+          ["Type", "Rule", "Valid", "Not valid"],
+          [
+            { Type:"Identifier", Rule:"A letter or _, then letters, digits or _; not a keyword", Valid:"kul, dost_2", "Not valid":"2dost, rakh" },
+            { Type:"Integer", Rule:"One or more digits", Valid:"4", "Not valid":"4a" },
+            { Type:"Float", Rule:"Digits, a dot, digits", Valid:"150.0", "Not valid":"150." },
+            { Type:"String", Rule:"Text between double quotes, on one line", Valid:'"wadda"', "Not valid":'"wadda' },
+            { Type:"Comment", Rule:"From // to the end of the line; ignored", Valid:"// chai", "Not valid":"-" },
+          ],
+          { compact:true }
+        )}` +
+        `<h3>Operators and delimiters</h3>${renderTable(
+          ["Symbol", "Used for"],
+          [
+            { Symbol:"=", "Used for":"Assign a value" },
+            { Symbol:"+ - * / %", "Used for":"Arithmetic; + also joins strings; / always gives ashari" },
+            { Symbol:"== !=", "Used for":"Equal, not equal" },
+            { Symbol:"< > <= >=", "Used for":"Compare numbers" },
+            { Symbol:"&& || !", "Used for":"And, or, not" },
+            { Symbol:"( )", "Used for":"Group an expression or hold a condition" },
+            { Symbol:"{ }", "Used for":"Start and end of a block" },
+            { Symbol:";", "Used for":"End of a statement" },
+          ],
+          { compact:true }
+        )}`;
+    });
     addDetail(card, "Grammar rules", true, (content) => {
       content.innerHTML = `<pre class="grammar-pre">${esc(renderGrammarGroupedText(g))}</pre>`;
     });
@@ -1201,9 +1245,8 @@
   function renderPhase3(p, p4) {
     const card = makePhaseCard(
       p,
-      "Five parser methods are compared, and the most suitable one is selected.",
       `${p.winner} selected`,
-      "No conflicts, the fewest states, and the simplest method that works."
+      "It has no conflicts, and no other parser needs fewer states."
     );
     const compRows = p.comparison.map((row) => ({
       _rowClass: row.parser === p.winner ? "winner-row" : "",
@@ -1253,14 +1296,13 @@
   /* ---------- Phase 4: Syntax ---------- */
   function renderPhase4(p) {
     if (p.status === "not_reached") {
-      return makePhaseCard(p, "The selected parser has not reached syntax analysis.", "Aje nahi (not reached)", "Fix the earlier phase first.");
+      return makePhaseCard(p, "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const firstError = p.errors && p.errors[0];
     const card = makePhaseCard(
       p,
-      "The winning parser checks the token stream and builds the syntax structures.",
       firstError ? `Ghalti (error): line ${firstError.line}` : "Your code is valid",
-      firstError ? "Syntax error" : `${p.steps ? p.steps.length : 0} parser steps`
+      firstError ? firstError.message : "The tokens follow the grammar, so they form a tree."
     );
     const stepRows = p.steps.map((s) => ({
       Step: s.step,
@@ -1304,15 +1346,19 @@
   /* ---------- Phase 5: Semantic ---------- */
   function renderPhase5(p) {
     if (p.status === "not_reached") {
-      return makePhaseCard(p, "Static semantic analysis has not been reached.", "Aje nahi (not reached)", "Fix the earlier phase first.");
+      return makePhaseCard(p, "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const errorCount = p.errors ? p.errors.length : 0;
+    const warningCount = p.warnings ? p.warnings.length : 0;
     const firstError = p.errors && p.errors[0];
     const card = makePhaseCard(
       p,
-      "Names, types, scopes and language rules are checked across the AST.",
-      firstError ? `Ghalti (error): line ${firstError.line}` : (errorCount === 0 ? "No errors" : `${errorCount} errors found`),
-      errorCount === 0 ? "Semantic checks completed" : "Semantic error"
+      firstError
+        ? `Ghalti (error): line ${firstError.line}`
+        : (errorCount === 0
+          ? (warningCount > 0 ? `No errors, ${warningCount} warnings` : "No errors")
+          : `${errorCount} errors found`),
+      firstError ? firstError.message : "Types, scopes and declarations are checked."
     );
     addDetail(card, "Checks performed", true, (content) => {
       const categoryRows = p.checklist.map((grp) => {
@@ -1378,16 +1424,15 @@
   /* ---------- Phase 6: Execution ---------- */
   function renderPhase6(p) {
     if (p.status === "not_reached") {
-      return makePhaseCard(p, "The program has not reached execution.", "Aje nahi (not reached)", "Fix the earlier phase first.");
+      return makePhaseCard(p, "Aje nahi (not reached)", "Fix the earlier phase first.");
     }
     const firstError = p.errors && p.errors[0];
     const outText =
       p.output && p.output.length > 0 ? p.output.join("\n") : "(No output printed)";
     const card = makePhaseCard(
       p,
-      "The annotated AST is executed and printed values are collected.",
-      firstError ? `Ghalti (error): line ${firstError.line}` : "Vadhiya! Koi ghalti nahi (no errors)",
-      firstError ? "Execution error" : "Program output"
+      firstError ? `Ghalti (error): line ${firstError.line}` : "Program output",
+      firstError ? firstError.message : "Vadhiya! Koi ghalti nahi (no errors)"
     );
     const terminalLines = firstError
       ? [...(p.output || []), `Ghalti (error): line ${firstError.line} - ${firstError.message}`]
