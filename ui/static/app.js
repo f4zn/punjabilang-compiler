@@ -813,18 +813,28 @@
     activeCard.appendChild(nav);
   }
 
-  function renderInlineErrors(errors) {
-    if (!errors || errors.length === 0) return "";
-    return errors
-      .map((e) => {
-        let extra = "";
-        if (e.hint) {
-          extra = `<div style="margin-top:6px;"><strong>Hint:</strong> ${esc(e.hint.message)}</div><pre>${esc(e.hint.source_line)}\n${esc(e.hint.pointer)}</pre>`;
-        }
-        return `<div class="inline-error-box"><strong>Line ${esc(e.line)}, Col ${esc(e.column)}:</strong> ${esc(e.message)}<pre>${esc(e.source_line)}\n${esc(e.pointer)}</pre>${extra}</div>`;
-      })
-      .join("");
+  function diagnosticsPanel(errors = [], warnings = []) {
+    if (!errors.length && !warnings.length) return "";
+    const source = item => `<pre>${esc(item.source_line)}\n${esc(item.pointer)}</pre>`;
+    const rows = [...errors, ...warnings].map((item, i) => {
+      const hint = item.hint;
+      return `<details><summary>
+        <span class="${i < errors.length ? "problem" : ""}">${i < errors.length ? "×" : "!"} L${esc(item.line)} · Col ${esc(item.column)}</span>
+        <span>${esc(item.message)}${hint ? " · " + esc(hint.message) : ""}</span>
+        </summary>${source(item)}${hint ? source(hint) : ""}</details>`;
+    });
+    const first = errors[0] || warnings[0];
+    return `<section class="diagnostics" aria-label="Diagnostics">
+      <header>Problems (${rows.length})<button data-fix-line="${Number(first.line)}" data-col="${Number(first.column)}">Code Badlo →</button></header>
+      ${rows.join("")}</section>`;
   }
+
+  document.addEventListener("click", event => {
+    const fix = event.target.closest("[data-fix-line]");
+    if (!fix) return;
+    showScreen("editor");
+    jumpToLine(Number(fix.dataset.fixLine), Number(fix.dataset.col));
+  });
 
   /* ---------- Phase 1: Lexical ---------- */
   function tokenClass(tokenType) {
@@ -1319,6 +1329,9 @@
         label.push("ε");
       }
       if (attrs.type) label.push(`type = ${attrs.type}`);
+      if (attrs.value !== undefined) label.push("value = " + attrs.value);
+      if (attrs.inType) label.push("in.type = " + attrs.inType);
+      if (attrs.inValue !== undefined) label.push("in.value = " + attrs.inValue);
       if (attrs.inLoop !== undefined) label.push(`inLoop = ${attrs.inLoop}`);
       if (attrs.check === "failed") label.push("check failed:", attrs.check_detail);
       lines.push(`  ${id} [label="${dotLabelLines(label)}"];`);
@@ -1666,7 +1679,7 @@
       if (!response.ok) throw new Error("Could not build parsers. Return to Tokens and retry.");
       const data = await response.json();
       if (!panel.isConnected) return;
-      panel.innerHTML = renderInlineErrors(data.errors);
+      panel.innerHTML = diagnosticsPanel(data.errors);
       if (!data.parsers) return;
       const grammar = document.createElement("section");
       grammar.className = "grammar-overview";
@@ -1724,7 +1737,7 @@
             : passed ? "Accepted without conflicts." : "The input contains a syntax error.";
           const heading = count ? "Fails · " + status : name + " selected";
           selected.innerHTML = `<h2>${esc(heading)}</h2><p>${esc(reason)}</p>`;
-          renderParserSteps(work, name, data);
+          renderParserSteps(work, name, data, source);
         };
         tabs.append(tab);
       }
@@ -1750,7 +1763,7 @@
     return renderTable(["State", ...parser.terminals, ...parser.non_terminals], rows, {scrollInside:true});
   }
 
-  function renderParserSteps(work, name, data) {
+  function renderParserSteps(work, name, data, source) {
     work.replaceChildren();
     const parser = data.parsers[name];
     const run = parser.run;
@@ -1885,10 +1898,69 @@
       const title = document.createElement("h2");
       title.textContent = name + " · Parse tree";
       tree.replaceChildren(title, createDiagramBox(name, buildParseTreeDot(run.parse_tree), {height:560}));
+      const next = document.createElement("button");
+      next.className = "btn-primary generate-tree";
+      next.textContent = "Semantic Analysis Kariye! →";
+      next.onclick = () => startSemantic(source, name, tree);
+      tree.append(next);
       tree.scrollIntoView({block:"start"});
     };
     generate.disabled = run?.status !== "passed";
     work.append(generate, tree);
+  }
+
+  async function startSemantic(source, name, tree) {
+    const host = document.getElementById("syntax");
+    const previous = [...host.childNodes];
+    host.innerHTML = '<button class="back-lexical">← Syntax</button><h1>Semantic Analyzer</h1><section>Checking…</section>';
+    const panel = host.lastElementChild;
+    showScreen("syntax");
+    document.getElementById("status-left").textContent = "Semantic Analyzer";
+    host.querySelector("button").onclick = () => {
+      host.replaceChildren(...previous);
+      showScreen("syntax");
+      tree.scrollIntoView({block:"start"});
+    };
+    try {
+      const response = await fetch("/api/semantic", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({code:source, parser:name}),
+      });
+      if (!response.ok) throw new Error("Return to Syntax and generate a successful parse tree.");
+      const data = await response.json();
+      if (!panel.isConnected) return;
+      const rows = Object.entries(data.rules).map(([rule, action]) => ({
+        Production:rule, "Semantic rules":action,
+      }));
+      panel.className = "semantic-view";
+      panel.innerHTML = diagnosticsPanel(data.errors, data.warnings) +
+        `<h2>1. Syntax-directed definition · ${esc(data.parser)}</h2>
+        <p>Inherited attributes pass context down. Synthesized results carry types and values up.</p>` +
+        renderTable(["Production","Semantic rules"], rows) +
+        '<button class="btn-primary generate-tree">Generate Annotated Parse Tree</button><section></section>';
+      const output = panel.lastElementChild;
+      const generate = panel.querySelector(".generate-tree");
+      generate.onclick = () => {
+        generate.hidden = true;
+        generate.style.display = "none";
+        output.innerHTML = `<h2>2. Annotated parse tree · ${esc(name)}</h2><p>${esc(data.note)}</p>`;
+        output.append(createDiagramBox("Annotated parse tree", buildAnnotatedParseDot(data.tree), {height:540}));
+        output.insertAdjacentHTML("beforeend", "<h2>3. Semantic checks</h2>");
+        for (const group of data.checklist) {
+          const title = group.category + " · " + group.passed + " passed · " + group.failed + " failed" +
+            (group.status === "warning" ? " · Warning" : "");
+          addDetail(output, title, false, box => {
+            const checks = group.checks.map(c => ({Line:c.line, Check:c.message, Result:c.result}));
+            box.innerHTML = renderTable(["Line","Check","Result"], checks, {emptyText:"No checks needed."});
+          });
+        }
+        output.insertAdjacentHTML("beforeend", "<h2>4. Updated symbol table</h2>" +
+          renderSymbolTable(data.symbol_table, 6));
+        output.scrollIntoView({block:"start"});
+      };
+    } catch (error) {
+      panel.textContent = error.message;
+    }
   }
 
   function renderLexicalScreen(host, result) {
@@ -1898,23 +1970,16 @@
       Line: token.line,
       Column: token.column,
     }));
-    const diagnostics = result.errors.length ? `<section class="lexical-errors" aria-label="Lexical errors">
-      <h2>✕ Lexical errors (${result.errors.length})</h2>
-      ${result.errors.map(error => `<article><b>Line ${error.line} · Column ${error.column}</b>
-        <span>${esc(error.message)}</span><pre>${esc(error.source_line)}\n${esc(error.pointer)}</pre></article>`).join("")}
-      <button type="button">Code Badlo →</button></section>` : "";
+    const diagnostics = diagnosticsPanel(result.errors);
     host.innerHTML = "<h1>Lexical Analyzer</h1>" + diagnostics
       + `<div class="lexical-layout"><section><h2>Tokens (${rows.length})</h2>`
-      + renderTable(["Lexeme", "Token Type", "Line", "Column"], rows)
+      + renderTable(["Lexeme", "Token Type", "Line", "Column"], rows, {compact:true})
       + '</section><section class="token-inspector"><h2><label for="token-select">Token DFA</label></h2>'
       + '<select id="token-select"></select><div id="token-graph">No tokens to inspect.</div>'
       + "<h2>Symbol table</h2>" + renderSymbolTable(result.symbol_table, 1)
       + "</section></div>";
     const graph = host.querySelector("#token-graph");
-    host.querySelector(".lexical-errors button")?.addEventListener("click", () => {
-      showScreen("editor");
-      jumpToLine(result.errors[0].line, result.errors[0].column);
-    });
+
     const picker = host.querySelector("#token-select");
     picker.hidden = !rows.length;
     result.tokens.forEach((token, index) => {

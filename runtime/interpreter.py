@@ -72,6 +72,7 @@ class _Interpreter:
         self.rows_order: list[dict[str, Any]] = []
         self.row_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         self.last_values: dict[tuple[str, str], tuple[Any, str]] = {}
+        self.trace = None
 
         if semantic_symbol_table:
             for row in semantic_symbol_table.get("rows", []):
@@ -89,6 +90,14 @@ class _Interpreter:
             self.row_by_key[key]["Value"] = format_value(val, dtype)
 
     def _eval_expr(self, node: dict[str, Any], env: _Env) -> Any:
+        value = self._evaluate(node, env)
+        if self.trace is not None:
+            if isinstance(value, str) and len(value) > 16384 or isinstance(value, int) and value.bit_length() > 4096:
+                raise OverflowError("Value too large for preview")
+            self.trace[node["line"], node["column"]] = format_value(value, node["data_type"])
+        return value
+
+    def _evaluate(self, node: dict[str, Any], env: _Env) -> Any:
         kind = node["kind"]
 
         if kind == "Literal":
@@ -212,6 +221,8 @@ class _Interpreter:
             )
             env.slots[node["name"]] = slot
             self._record_value(env.name, slot.name, slot.data_type, val)
+            if self.trace is not None:
+                self.trace[node["name_line"], node["name_column"]] = format_value(val, slot.data_type)
             return
 
         if kind == "Assign":
@@ -222,6 +233,8 @@ class _Interpreter:
             )
             slot.value = val
             self._record_value(slot.scope_name, slot.name, slot.data_type, val)
+            if self.trace is not None:
+                self.trace[node["name_line"], node["name_column"]] = format_value(val, slot.data_type)
             return
 
         if kind == "Print":
@@ -299,9 +312,11 @@ def interpret_ast(
     annotated_ast: dict[str, Any],
     source: str,
     semantic_symbol_table: dict[str, Any] | None = None,
+    *, trace=None,
 ) -> dict[str, Any]:
     """Execute an annotated PunjabiLang AST and return JSON-serialisable output."""
     interp = _Interpreter(source, semantic_symbol_table)
+    interp.trace = trace
     errors: list[CompilerError] = []
 
     global_env = _Env("global")

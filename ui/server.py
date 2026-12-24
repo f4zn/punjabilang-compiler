@@ -7,6 +7,7 @@ to the two-stage pipeline in pipeline.py.
 from __future__ import annotations
 
 from pathlib import Path
+from functools import lru_cache
 import sys
 from typing import Any
 
@@ -21,6 +22,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from core.tokens import KEYWORDS
 from parser.guided import analyze_syntax
+from semantic.guided import analyze_selected
 from pipeline import get_static_artifacts, run_program, tokenize_program
 
 EXAMPLES_DIR = ROOT_DIR / "examples"
@@ -160,9 +162,26 @@ def tokenize(req: RunRequest) -> dict[str, Any]:
     return _format_ui_floats(tokenize_program(req.code))
 
 
+class SemanticRequest(RunRequest):
+    parser: str
+
+
+# Both routes share the same immutable parser results, including the selected tree.
+program_parsers = lru_cache(maxsize=4)(analyze_syntax)
+
+
+@app.post("/api/semantic")
+def semantic(req: SemanticRequest):
+    parser = program_parsers(req.code).get("parsers", {}).get(req.parser, {})
+    run = parser.get("run", {})
+    if run.get("status") != "passed" or parser.get("conflict_count"):
+        raise HTTPException(422, "Choose a parser that accepted this program.")
+    return analyze_selected(req.code, req.parser, run)
+
+
 @app.post("/api/syntax")
 def syntax(req: RunRequest) -> dict[str, Any]:
-    return _format_ui_floats(analyze_syntax(req.code))
+    return _format_ui_floats(program_parsers(req.code))
 
 
 @app.get("/api/static")
