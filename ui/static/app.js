@@ -307,8 +307,8 @@
 
     function focusNode(node) {
       if (!node) return;
-      if (scale < 0.8) {
-        scale = 0.8;
+      if (scale < 0.95) {
+        scale = 0.95;
         applyTransform();
       }
       const frame = viewport.getBoundingClientRect();
@@ -496,20 +496,20 @@
     const lines = [
       "digraph LRDFA {",
       'graph [rankdir=LR, pad=0.25, nodesep=0.46, ranksep=0.85, splines=spline, mclimit=6];',
-      'node [shape=plain, fontname="Courier", fontsize=15];',
-      'edge [fontname="Courier", fontsize=15, color="#71334f", penwidth=1.5, arrowsize=0.8];',
+      'node [shape=plain, fontname="Courier", fontsize=17];',
+      'edge [fontname="Courier", fontsize=17, color="#111111", penwidth=1.5, arrowsize=0.8];',
       'start [shape=point, width=0.1]; start -> I0;',
     ];
     for (const state of automaton.states) {
       if (states && !states.has(state.label)) continue;
       const failed = state.label === errorState;
-      const color = failed ? "#c62828" : "#8e1b4b";
+      const color = failed ? "#c62828" : "#111111";
       const accepting = state.label === automaton.accepting_state;
       const items = state.items.map(item =>
         '<TR><TD ALIGN="LEFT">' + esc(item.replace(" -> ", " → ")) + '</TD></TR>'
       ).join("");
       const label = `<TABLE BORDER="${accepting ? 3 : 1}" COLOR="${color}" BGCOLOR="${failed ? "#fdecea" : "#ffffff"}" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6">
-        <TR><TD BGCOLOR="${color}"><FONT COLOR="white"><B>${state.label}${accepting ? " · Accept" : ""}</B></FONT></TD></TR>
+        <TR><TD BGCOLOR="#f1f1f1" BORDER="1" SIDES="B"><B>${state.label}${accepting ? " · Accept" : ""}</B></TD></TR>
         ${items}</TABLE>`;
       lines.push(`${state.label} [label=<${label}>];`);
     }
@@ -1670,13 +1670,8 @@
       if (!data.parsers) return;
       const grammar = document.createElement("section");
       grammar.className = "grammar-overview";
-      const key = Object.entries(data.symbols).map(([symbol, meaning]) =>
-        `<dt>${esc(symbol)}</dt><dd>${esc(meaning)}</dd>`).join("");
-      grammar.innerHTML = `<div><h2>Grammar for this program</h2>
-        <pre>${esc(renderGrammarGroupedText(data.grammar))}</pre></div>
-        <aside><h2>Symbol key</h2><dl>${key}
-        <dt>ε</dt><dd>Empty production</dd><dt>•</dt><dd>Current position in a production</dd>
-        <dt>$</dt><dd>End of input</dd></dl></aside>`;
+      grammar.innerHTML = `<h2>Grammar for this program</h2>
+        <pre>${esc(renderGrammarGroupedText(data.grammar))}</pre>`;
       const rows = Object.entries(data.parsers).map(([name, parser]) => ({
         Parser: name, States: parser.automaton?.state_count ?? "—", Entries: parser.entries,
         Conflicts: parser.conflict_count, Steps: parser.run?.steps.length ?? "—",
@@ -1698,22 +1693,22 @@
       work.className = "parser-work";
       tabs.className = "parser-tabs";
       tabs.setAttribute("aria-label", "Grammar and parsers");
-      panel.append(tabs, grammar, comparison, work);
-      for (const name of ["Overview", ...Object.keys(data.parsers)]) {
+      const overview = document.createElement("section");
+      overview.className = "syntax-overview";
+      overview.append(grammar, comparison);
+      panel.append(overview, tabs, work);
+      for (const name of Object.keys(data.parsers)) {
         const tab = document.createElement("button");
         tab.textContent = name === data.winner ? name + " ★" : name;
-        tab.onclick = () => {
+        tab.onclick = event => {
           for (const other of tabs.children) other.setAttribute("aria-pressed", String(other === tab));
-          const overview = name === "Overview";
-          comparison.hidden = grammar.hidden = !overview;
-          work.hidden = overview;
-          work.replaceChildren();
-          if (!overview) renderParserSteps(work, name, data);
-          document.querySelector(".app-shell").scrollTop = 0;
+          renderParserSteps(work, name, data);
+          if (event.isTrusted) tabs.scrollIntoView({block:"start"});
         };
         tabs.append(tab);
       }
-      tabs.firstElementChild.click();
+      const defaultIndex = Object.keys(data.parsers).indexOf(data.winner);
+      tabs.children[Math.max(0, defaultIndex)].click();
     } catch (error) {
       panel.textContent = error.message;
     }
@@ -1739,12 +1734,14 @@
     function step(title, build) {
       const button = document.createElement("button");
       button.textContent = (bar.childElementCount + 1) + ". " + title;
-      button.onclick = () => {
+      button.onclick = event => {
         for (const item of bar.children) item.setAttribute("aria-pressed", String(item === button));
         stage.replaceChildren();
         build(stage);
-        document.querySelector(".app-shell").scrollTop = 0;
-        button.scrollIntoView({block:"nearest", inline:"nearest"});
+        if (event.isTrusted) {
+          work.scrollIntoView({block:"start"});
+          button.scrollIntoView({block:"nearest", inline:"nearest"});
+        }
       };
       bar.append(button);
       return button;
@@ -1765,8 +1762,9 @@
           `<article class="rewrite"><div><b>Before</b><pre>${esc(change.before.join("\n"))}</pre></div>
           <p>${esc(change.why)}</p><div><b>After</b><pre>${esc(change.after.join("\n"))}</pre></div></article>`
         ).join("") : `<p>${esc(empty)}</p>`;
-        content.insertAdjacentHTML("beforeend", `<details><summary>Resulting grammar</summary>
-          <pre>${esc(renderGrammarGroupedText(result))}</pre></details>`);
+        addDetail(content, "Resulting grammar", false, box => {
+          box.innerHTML = "<pre>" + esc(renderGrammarGroupedText(result)) + "</pre>";
+        });
       });
     }
     step("Ambiguity check", content => {
@@ -1799,7 +1797,7 @@
       });
     } else {
       if (name === "SLR(1)") setsStep(data.sets);
-      textStep("Augment", data.augmented.map((rule,i) => i + ". " + rule).join("\n"));
+      textStep("Augmented Grammar", data.augmented.map((rule,i) => i + ". " + rule).join("\n"));
       const canonical = name === "LALR(1)" ? data.parsers["CLR(1)"] : parser;
       function dfaStep(table) {
         step(table.name === name ? "DFA" : "CLR DFA", content => {
@@ -1842,12 +1840,19 @@
         content.innerHTML = renderTable(["stack","input","action"], run.steps, {scrollInside:true});
       });
     }
-    const generate = step("Generate Parse Tree", tree => {
+    const generate = document.createElement("button");
+    generate.className = "btn-primary generate-tree";
+    generate.textContent = "Generate Parse Tree";
+    const tree = document.createElement("section");
+    tree.className = "generated-tree";
+    generate.onclick = () => {
       const title = document.createElement("h2");
       title.textContent = name + " · Parse tree";
       tree.replaceChildren(title, createDiagramBox(name, buildParseTreeDot(run.parse_tree), {height:560}));
-    });
+      tree.scrollIntoView({block:"start"});
+    };
     generate.disabled = run?.status !== "passed";
+    work.append(generate, tree);
     bar.firstElementChild.click();
   }
 
