@@ -101,6 +101,40 @@ def predictive_parse(grammar, table, tokens):
         stack.extend(reversed(children))
 
 
+def derivation(tree, rightmost=False):
+    """Expand one extreme nonterminal at a time, retaining the terminal yield."""
+    frontier = [tree]
+    rows = []
+    while True:
+        indices = range(len(frontier))
+        order = reversed(indices) if rightmost else indices
+        index = next((i for i in order if not frontier[i]["is_terminal"]), None)
+        if index is None:
+            return rows
+        node = frontier[index]
+        children = node["children"]
+        rhs = " ".join(child["symbol"] for child in children) or "ε"
+        frontier[index:index + 1] = children
+        rows.append({"Production": f"{node['symbol']} → {rhs}",
+                     "Result": " ".join(item["symbol"] for item in frontier) or "ε"})
+
+
+def recommendation(ranking):
+    if not ranking:
+        return None
+    steps, entries, _, name = min(ranking)
+    tied = [r for r in ranking if r[0] == steps]
+    if len(ranking) == 1:
+        reason = "Only this conflict-free parser accepted the input."
+    elif len(tied) == 1:
+        reason = "It accepted the input in the fewest steps."
+    elif sum(r[1] == entries for r in tied) == 1:
+        reason = "It uses the fewest table entries among parsers tied on steps."
+    else:
+        reason = "It wins the tie on steps and table size with simpler lookahead."
+    return {"name": name, "reason": reason, "steps": steps, "entries": entries}
+
+
 def analyze_syntax(source):
     lexical = tokenize_program(source)
     if lexical["errors"]:
@@ -108,7 +142,8 @@ def analyze_syntax(source):
     tokens = lexical["tokens"]
     grammar = program_grammar(tokens)
     bundle = build_and_select_parsers(grammar, cache_result=False)
-    transformed = build_ll1_display_steps(grammar)["left_factored"]
+    transforms = build_ll1_display_steps(grammar)
+    transformed = transforms["left_factored"]
     ll = bundle.ll1_display["final_ll1_table"]
     parsers = {"LL(1)": dict(ll, sets=compute_first_follow(transformed))}
     if ll["is_conflict_free"]:
@@ -147,8 +182,13 @@ def analyze_syntax(source):
         if run.get("status") == "passed":
             ranking.append((len(run["steps"]), size, LOOKAHEAD_SIMPLICITY[name], name))
     winner = min(ranking)[-1] if ranking else None
-    ambiguity = (f"The {bundle.winner_name} table has zero conflicts on this grammar. "
-                 "Each accepted input has a unique parse tree.")
-    return {"grammar": grammar.to_dict(), "sets": bundle.first_follow, "ambiguity": ambiguity,
+    proof = parsers["CLR(1)"]
+    evidence = {"conflicts": proof["conflict_count"], "states": proof["states"]}
+    tree = proof.get("run", {}).get("parse_tree")
+    if tree:
+        evidence.update(left=derivation(tree), right=derivation(tree, rightmost=True))
+    return {"grammar": grammar.to_dict(), "sets": bundle.first_follow, "ambiguity": evidence,
+            "recommendation": recommendation(ranking),
+            "recursion": transforms["recursion"], "factoring": transforms["factoring"],
             "augmented": [p.format_rule() for p in grammar.augmented_productions()],
             "ll": bundle.ll1_display, "parsers": parsers, "winner": winner, "errors": errors}

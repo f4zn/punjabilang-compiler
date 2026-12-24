@@ -282,13 +282,12 @@
       if (!svgEl) return;
       const vw = viewport.clientWidth || 700;
       const vh = viewport.clientHeight || 360;
-      const bb = svgEl.getBBox ? svgEl.getBBox() : { width: svgEl.clientWidth, height: svgEl.clientHeight };
-      const w = bb.width || parseFloat(svgEl.getAttribute("width")) || 400;
-      const h = bb.height || parseFloat(svgEl.getAttribute("height")) || 300;
+      const w = svgEl.clientWidth;
+      const h = svgEl.clientHeight;
       const pad = 24;
       const s = Math.min((vw - pad) / Math.max(w, 1), (vh - pad) / Math.max(h, 1), 1.2);
       scale = Math.max(0.05, Math.min(2.5, s));
-      tx = (vw - w * scale) / 2;
+      tx = (vw - w * scale) / 2 - canvas.offsetLeft;
       ty = (vh - h * scale) / 2;
       applyTransform();
     }
@@ -306,6 +305,19 @@
       applyTransform();
     }
 
+    function focusNode(node) {
+      if (!node) return;
+      if (scale < 0.8) {
+        scale = 0.8;
+        applyTransform();
+      }
+      const frame = viewport.getBoundingClientRect();
+      const target = node.getBoundingClientRect();
+      tx += frame.left + frame.width * 0.35 - target.left - target.width / 2;
+      ty += frame.top + frame.height / 2 - target.top - target.height / 2;
+      applyTransform();
+    }
+    box.focusNode = focusNode;
     btnIn.addEventListener("click", () => zoomBy(1.25));
     btnOut.addEventListener("click", () => zoomBy(0.8));
     btnFit.addEventListener("click", fitToView);
@@ -362,6 +374,7 @@
         }
       });
       searchCount.textContent = q ? `${hits} match${hits === 1 ? "" : "es"}` : "";
+      if (firstHit) focusNode(firstHit);
       if (firstHit && options.onNodeClick) {
         const key = firstHit.querySelector("title")?.textContent || "";
         options.onNodeClick(key);
@@ -387,15 +400,12 @@
           });
         }
         requestAnimationFrame(() => {
-          scale = 1;
-          const vw = viewport.clientWidth || 700;
-          const vh = viewport.clientHeight || 520;
-          const bb = svgEl.getBBox ? svgEl.getBBox() : { width: svgEl.clientWidth, height: svgEl.clientHeight };
-          const w = bb.width || parseFloat(svgEl.getAttribute("width")) || 400;
-          const h = bb.height || parseFloat(svgEl.getAttribute("height")) || 300;
-          tx = Math.max(16, (vw - w) / 2);
-          ty = 16;
-          applyTransform();
+          fitToView();
+          if (options.initialState && scale < 0.65) {
+            const start = [...svgEl.querySelectorAll("g.node")].find(node =>
+              node.querySelector("title")?.textContent === options.initialState);
+            focusNode(start);
+          }
         });
       } catch (err) {
         canvas.innerHTML = `<div style="padding:12px;color:#c62828;">Diagram error: ${esc(err.message)}</div>`;
@@ -491,9 +501,9 @@
     const lines = [
       "digraph LRDFA {",
       "  rankdir=LR;",
-      `  graph [pad="0.17", nodesep="0.20", ranksep="0.25"];`,
-      `  node [fontname="Courier", fontsize=14, fontcolor="#000000", shape=box, style="rounded,filled", margin="0.14,0.08", color="#000000", penwidth=1.3];`,
-      `  edge [fontname="Courier", fontsize=14, fontcolor="#000000", color="#000000", penwidth=1.3];`,
+      '  graph [pad=0.24, nodesep=0.42, ranksep=0.64, splines=spline, forcelabels=true, mclimit=4];',
+      '  node [fontname="Helvetica", fontsize=16, fontcolor="#42132a", shape=box, style="rounded,filled", margin="0.16,0.11"];',
+      '  edge [fontname="Helvetica", fontsize=14, fontcolor="#361a29", color="#926078", penwidth=1.45, arrowsize=0.72];',
       '  __start [shape=point, width=0.12];',
     ];
     if (showSet.has("I0")) {
@@ -501,14 +511,18 @@
     }
     for (const st of automaton.states) {
       if (!showSet.has(st.label)) continue;
-      let fill = "#ffffff";
-      let color = "#000000";
+      let fill = visitedSet.has(st.label) ? "#FFF6D6" : "#ffffff";
+      let color = "#8e1b4b";
       let pen = "1.2";
       if (st.label === currentStepState) {
         fill = "#FFF3B0";
         pen = "1.3";
       }
-      const accepting = st.label === "I1";
+      if (st.label === errorState) {
+        fill = "#FDECEA";
+        color = "#C62828";
+      }
+      const accepting = st.label === automaton.accepting_state;
       const peripheries = accepting ? ", peripheries=2" : "";
       lines.push(
         `  ${st.label} [fillcolor="${fill}", color="${color}", penwidth=${pen}${peripheries}, label="${escDot(st.label)}"];`
@@ -1086,20 +1100,22 @@
     const heading = document.createElement("h3");
     let lrUsedOnly = !lrShowAll && Boolean(visitedSet.size);
     const usedStateCount = lrUsedOnly && traceStates.size ? traceStates.size : auto.state_count;
-    heading.textContent = `${selectedLrParser} parser. Showing ${usedStateCount} of ${auto.state_count} states`;
+    heading.textContent = p.guided ? `${selectedLrParser} · ${traceStates.size} states used by your code`
+      : `${selectedLrParser} parser. Showing ${usedStateCount} of ${auto.state_count} states`;
     container.appendChild(heading);
 
-    if (auto.state_count > 150) {
+    const visibleEdges = p.guided ? traceEdges : auto.edges;
+    if (usedStateCount > 150) {
       const topBar = document.createElement("div");
       topBar.className = "search-bar-row";
-      topBar.appendChild(selectEl);
+      if (!p.guided) topBar.appendChild(selectEl);
       const searchIn = document.createElement("input");
       searchIn.type = "text";
       searchIn.placeholder = "Search state, item, or symbol…";
       topBar.appendChild(searchIn);
       const note = document.createElement("span");
       note.className = "muted-note";
-      note.textContent = `Showing searchable state table because ${auto.state_count} states > 150.`;
+      note.textContent = `${usedStateCount} states · Search by item or transition`;
       topBar.appendChild(note);
       container.appendChild(topBar);
 
@@ -1110,6 +1126,7 @@
         const q = searchIn.value.trim().toLowerCase();
         const filtered = auto.states
           .filter((st) => {
+            if (lrUsedOnly && !traceStates.has(st.label)) return false;
             if (!q) return true;
             if (st.label.toLowerCase().includes(q)) return true;
             return st.items.some((it) => it.toLowerCase().includes(q));
@@ -1117,8 +1134,8 @@
           .map((st) => ({
             State: st.label,
             Items: st.items.join(" | "),
-            Transitions: Object.entries(st.transitions)
-              .map(([sym, dst]) => `${sym} → ${dst}`)
+            Transitions: visibleEdges.filter(edge => edge.from === st.label)
+              .map(edge => `${edge.symbol} → ${edge.to}`)
               .join(", "),
           }));
         tableHost.innerHTML = renderTable(
@@ -1167,8 +1184,8 @@
       const st = stateMap.get(label);
       if (!st) return;
       selectedLrStateLabel = label;
-      const transText = Object.entries(st.transitions)
-        .map(([k, v]) => `${k} → ${v}`)
+      const transText = visibleEdges.filter(edge => edge.from === label)
+        .map(edge => `${edge.symbol} → ${edge.to}`)
         .join(", ");
       const flags = [];
       if (visitedSet.has(label)) flags.push("visited");
@@ -1188,7 +1205,7 @@
       }
       container.querySelectorAll("g.node").forEach((node) => {
         const key = node.querySelector("title")?.textContent || "";
-        node.style.opacity = neighbourLabels.has(key) ? "1" : "0.18";
+        node.style.opacity = neighbourLabels.has(key) ? "1" : "0.72";
       });
     }
 
@@ -1206,7 +1223,8 @@
     const dot = buildLrDfaDot(auto, visitedSet, errorState, lrUsedOnly && canFilterVisited, usedEdges, initialStepState);
     const box = createDiagramBox(`${selectedLrParser} LR DFA`, dot, {
       searchPlaceholder: "Search state (e.g. I47)…",
-      extraControls: [selectEl, lrSwitch, stepControls],
+      extraControls: p.guided ? [stepControls] : [selectEl, lrSwitch, stepControls],
+      initialState: initialStepState,
       inspectorEl: inspector,
       onNodeClick: showInspector,
       onEmptyReset: () => {
@@ -1236,9 +1254,7 @@
       const node = [...container.querySelectorAll("g.node")].find((item) =>
         item.querySelector("title")?.textContent === state
       );
-      if (node) {
-        node.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
+      box.focusNode(node);
     };
     prevStep.addEventListener("click", () => showParseStep(stepIndex.value - 1));
     nextStep.addEventListener("click", () => showParseStep(stepIndex.value + 1));
@@ -1676,16 +1692,22 @@
         _rowClass: name === data.winner ? "winner-row" : "",
       }));
       const comparison = document.createElement("section");
+      comparison.className = "comparison";
       comparison.innerHTML = renderTable(["Parser","States","Entries","Conflicts","Steps","Result"], rows);
-      if (data.winner) {
-        comparison.innerHTML += `<p><strong>${esc(data.winner)}</strong> accepted the input with the fewest steps. Ties favor fewer table entries, then simpler lookahead.</p>`;
+      const best = data.recommendation;
+      if (best) {
+        comparison.insertAdjacentHTML("afterbegin", `<aside class="recommended">
+          <div><b>Recommended parser</b><h2>${esc(best.name)}</h2></div>
+          <div><strong>✓ Accepted · 0 conflicts · ${best.steps} steps · ${best.entries} entries</strong>
+          <p>${esc(best.reason)}</p></div></aside>`);
       }
       const tabs = document.createElement("nav");
       const work = document.createElement("section");
+      work.className = "parser-work";
       panel.append(comparison, tabs, work);
       for (const name of Object.keys(data.parsers)) {
         const tab = document.createElement("button");
-        tab.textContent = name;
+        tab.textContent = name === data.winner ? name + " ★" : name;
         tab.onclick = () => {
           for (const other of tabs.children) other.setAttribute("aria-pressed", String(other === tab));
           renderParserSteps(work, name, data);
@@ -1723,10 +1745,41 @@
         content.innerHTML = renderTable(["non_terminal","first","follow"], sets.table);
       });
     }
-    textStep("Ambiguity check", data.ambiguity);
+    function transformation(title, changes, result, empty) {
+      step(title, content => {
+        content.innerHTML = changes.length ? changes.map(change =>
+          `<article class="rewrite"><div><b>Before</b><pre>${esc(change.before.join("\n"))}</pre></div>
+          <p>${esc(change.why)}</p><div><b>After</b><pre>${esc(change.after.join("\n"))}</pre></div></article>`
+        ).join("") : `<p>${esc(empty)}</p>`;
+        content.insertAdjacentHTML("beforeend", `<details><summary>Resulting grammar</summary>
+          <pre>${esc(renderGrammarGroupedText(result))}</pre></details>`);
+      });
+    }
+    step("Ambiguity check", content => {
+      const proof = data.ambiguity;
+      content.innerHTML = proof.conflicts
+        ? "<p>The table is inconclusive about ambiguity.</p>"
+        : `<p><strong>Unambiguous program grammar</strong> · CLR(1) has ${proof.states} states and zero conflicts.
+           Each state and lookahead permits at most one action, so every accepted input has a unique parse.</p>`;
+      if (!proof.left) {
+        content.insertAdjacentHTML("beforeend", "<p>The syntax error prevents a complete derivation for this input.</p>");
+        return;
+      }
+      content.insertAdjacentHTML("beforeend", "<p>Both derivations follow the same tree before LL(1) transformations. Each starts at Program and ends at the input tokens.</p>");
+      addDetail(content, "Parse tree · original productions", false, box => {
+        box.append(createDiagramBox("Grammar tree", buildParseTreeDot(data.parsers["CLR(1)"].run.parse_tree), {height:470}));
+      });
+      for (const [label, rows] of [["Leftmost derivation (LMD)",proof.left],["Rightmost derivation (RMD)",proof.right]]) {
+        addDetail(content, label, false, box => {
+          box.innerHTML = renderTable(["Production","Result"], rows, {scrollInside:true});
+        });
+      }
+    });
     if (name === "LL(1)") {
-      textStep("Remove left recursion", renderGrammarGroupedText(data.ll.step_2_left_recursion_removed));
-      textStep("Left factoring", renderGrammarGroupedText(data.ll.step_3_left_factored));
+      transformation("Remove left recursion", data.recursion, data.ll.step_2_left_recursion_removed,
+        "No production starts with its own left-hand symbol. Direct left recursion is absent.");
+      transformation("Left factoring", data.factoring, data.ll.step_3_left_factored,
+        "Compared the first symbols of alternatives for each nonterminal. No two share a nonempty prefix, so no factoring is needed.");
       setsStep(parser.sets);
       step("LL(1) predictive table", content => {
         const rows = parser.non_terminals.map(nt => ({Symbol:nt, ...parser.table[nt]}));
@@ -1741,7 +1794,11 @@
         step(table.name + " DFA · GOTO and CLOSURE", content => {
           selectedLrParser = table.name;
           selectedLrStateLabel = null;
-          lrShowAll = true;
+          if (!table.run) {
+            content.textContent = "Table conflicts prevented a run. There are no visited states to display.";
+            return;
+          }
+          lrShowAll = false;
           renderLrSection(content, {guided:true, winner:table.name, parsers:data.parsers}, table.run);
         });
       }
@@ -1790,7 +1847,12 @@
       Line: token.line,
       Column: token.column,
     }));
-    host.innerHTML = "<h1>Lexical Analyzer</h1>" + renderInlineErrors(result.errors)
+    const diagnostics = result.errors.length ? `<section class="lexical-errors" aria-label="Lexical errors">
+      <h2>✕ Lexical errors (${result.errors.length})</h2>
+      ${result.errors.map(error => `<article><b>Line ${error.line} · Column ${error.column}</b>
+        <span>${esc(error.message)}</span><pre>${esc(error.source_line)}\n${esc(error.pointer)}</pre></article>`).join("")}
+      <button type="button">Code Badlo →</button></section>` : "";
+    host.innerHTML = "<h1>Lexical Analyzer</h1>" + diagnostics
       + `<div class="lexical-layout"><section><h2>Tokens (${rows.length})</h2>`
       + renderTable(["Lexeme", "Token Type", "Line", "Column"], rows)
       + '</section><section class="token-inspector"><h2><label for="token-select">Token DFA</label></h2>'
@@ -1798,6 +1860,10 @@
       + "<h2>Symbol table</h2>" + renderSymbolTable(result.symbol_table, 1)
       + "</section></div>";
     const graph = host.querySelector("#token-graph");
+    host.querySelector(".lexical-errors button")?.addEventListener("click", () => {
+      showScreen("editor");
+      jumpToLine(result.errors[0].line, result.errors[0].column);
+    });
     const picker = host.querySelector("#token-select");
     picker.hidden = !rows.length;
     result.tokens.forEach((token, index) => {

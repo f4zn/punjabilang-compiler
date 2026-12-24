@@ -62,7 +62,11 @@ class LRParserTable:
                 f"I{sid}": {nt: f"I{dst}" for nt, dst in row.items()}
                 for sid, row in sorted(self.goto.items())
             },
-            "automaton": self.automaton_dict,
+            "automaton": {
+                **self.automaton_dict,
+                "accepting_state": next((f"I{sid}" for sid, row in self.action.items()
+                                         if row.get(EOF) == "acc"), None),
+            },
         }
 
 

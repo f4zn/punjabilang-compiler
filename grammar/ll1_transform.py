@@ -26,7 +26,7 @@ def _fresh_name(base: str, used: set[str]) -> str:
     return name
 
 
-def remove_direct_left_recursion(grammar: Grammar) -> tuple[Grammar, list[str]]:
+def remove_direct_left_recursion(grammar: Grammar, log=None) -> tuple[Grammar, list[str]]:
     """Eliminate direct left recursion A -> A α | β into A -> β A', A' -> α A' | ε."""
     used = set(grammar.non_terminals)
     new_prods: list[tuple[str, tuple[str, ...]]] = []
@@ -53,6 +53,15 @@ def remove_direct_left_recursion(grammar: Grammar) -> tuple[Grammar, list[str]]:
             tail += "'"
         used.add(tail)
 
+        if log is not None:
+            log.append({
+                "before": [p.format_rule() for p in prods],
+                "why": f"{nt} starts its own alternative. Move the repeated suffix "
+                       f"α = {_alternatives(recursive)} into {tail}. Start with "
+                       f"β = {_alternatives(non_recursive)}. Choose ε in {tail} to stop.",
+                "after": [f"{nt} → {_alternatives([b + (tail,) for b in non_recursive])}",
+                          f"{tail} → {_alternatives([a + (tail,) for a in recursive])} | ε"],
+            })
         for beta in non_recursive:
             new_prods.append((nt, beta + (tail,)))
         for alpha in recursive:
@@ -62,7 +71,11 @@ def remove_direct_left_recursion(grammar: Grammar) -> tuple[Grammar, list[str]]:
     return Grammar(grammar.start_symbol, new_prods), transformed_nts
 
 
-def left_factor(grammar: Grammar) -> tuple[Grammar, list[str]]:
+def _alternatives(parts):
+    return " | ".join(" ".join(part) or "ε" for part in parts)
+
+
+def left_factor(grammar: Grammar, log=None) -> tuple[Grammar, list[str]]:
     """Factor shared leading prefixes (e.g., Else -> warna ElseTail | ε)."""
     used = set(grammar.non_terminals)
     work_prods: dict[str, list[tuple[str, ...]]] = {
@@ -112,6 +125,14 @@ def left_factor(grammar: Grammar) -> tuple[Grammar, list[str]]:
 
         work_prods[nt] = updated_alts
         work_prods[tail] = [rhs[prefix_len:] for rhs in group]
+        if log is not None:
+            log.append({
+                "before": [f"{nt} → {_alternatives(alts)}"],
+                "why": f"Read the shared prefix {' '.join(prefix)} once. "
+                       f"Use {tail} to choose between the remaining suffixes.",
+                "after": [f"{nt} → {_alternatives(updated_alts)}",
+                          f"{tail} → {_alternatives(work_prods[tail])}"],
+            })
         order.insert(idx + 1, tail)
         # Re-check nt in case another prefix group remains.
 
@@ -125,9 +146,12 @@ def left_factor(grammar: Grammar) -> tuple[Grammar, list[str]]:
 
 def build_ll1_display_steps(grammar: Grammar) -> dict[str, Any]:
     """Return all three display-only LL(1) transformation stages as Grammar objects."""
-    no_lr, lr_nts = remove_direct_left_recursion(grammar)
-    factored, factored_nts = left_factor(no_lr)
+    recursion, factoring = [], []
+    no_lr, lr_nts = remove_direct_left_recursion(grammar, recursion)
+    factored, factored_nts = left_factor(no_lr, factoring)
     return {
+        "recursion": recursion,
+        "factoring": factoring,
         "original": grammar,
         "left_recursion_removed": no_lr,
         "left_recursion_eliminated_for": lr_nts,

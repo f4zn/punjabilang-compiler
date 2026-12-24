@@ -40,3 +40,17 @@ def test_syntax_errors_prevent_tree_selection():
         assert result["winner"] is None
         assert len(result["errors"]) == 1
         assert expected in result["errors"][0]["message"]
+
+
+def test_derivations_and_ll_transformations():
+    code = "shuru vekh (sach) {} warna vekh (jhoot) {} warna { dass 2 + 3; } mukao"
+    result = syntax(RunRequest(code=code))
+    proof = result["ambiguity"]
+    assert proof["conflicts"] == 0
+    tokens = tokenize(RunRequest(code=code))["tokens"]
+    expected = " ".join(token["token_type"] for token in tokens)
+    assert proof["left"][-1]["Result"] == proof["right"][-1]["Result"] == expected
+    assert proof["left"] != proof["right"]
+    assert any("Add" in change["why"] for change in result["recursion"])
+    assert "warna" in result["factoring"][0]["why"]
+    assert result["recommendation"]["name"] == result["winner"]
