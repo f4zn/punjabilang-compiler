@@ -1641,7 +1641,7 @@
         showScreen("compiler");
         runCode();
       };
-      host.append(parse);
+      host.querySelector(".token-inspector").append(parse);
     } catch (error) {
       document.getElementById("status-left").textContent = error.message;
     } finally {
@@ -1766,7 +1766,9 @@
       if (e.key === "ArrowRight" && activePhase < reachedCount) setActivePhase(activePhase + 1);
     });
     document.getElementById("start-btn").onclick = () => showScreen("editor");
-    document.getElementById("guide-btn").onclick = () => document.getElementById("guide").showModal();
+    const openGuide = () => document.getElementById("guide").showModal();
+    document.getElementById("guide-btn").onclick = openGuide;
+    document.getElementById("welcome-guide").onclick = openGuide;
     document.getElementById("edit-btn").onclick = () => showScreen("editor");
     elRunBtn.addEventListener("click", tokenize);
     elExample.addEventListener("change", () => loadExample(elExample.value));

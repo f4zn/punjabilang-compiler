@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=10" />
+  <link rel="stylesheet" href="/static/style.css?v=11" />
 </head>
 <body data-screen="welcome">
   <div class="top-strip" aria-hidden="true"></div>
@@ -31,10 +31,12 @@
   </header>
   <div class="app-shell">
     <main id="welcome">
-      <p>Jee Aayan Nu!</p>
-      <h1>Punjabi Aa Gaye Oye!</h1>
+      <h1 lang="ur" dir="rtl" aria-label="PunjabiLang">پنجابی لینگ</h1>
       <p>Write a program in PunjabiLang and follow each step of compilation.</p>
-      <button class="btn-primary" id="start-btn">Chalo Shuru Kariye! →</button>
+      <div class="welcome-actions">
+        <button class="btn-primary" id="start-btn">Chalo Shuru Kariye! →</button>
+        <button id="welcome-guide">Quick Guide</button>
+      </div>
     </main>
     <dialog id="guide" aria-labelledby="guide-title">
       <form method="dialog">
@@ -146,6 +148,6 @@ badal count = count + 1; // update</pre>
   </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=10"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>
