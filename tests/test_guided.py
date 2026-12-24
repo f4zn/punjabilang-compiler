@@ -1,5 +1,8 @@
 """Maximal-munch DFA path checks for the guided lexical screen."""
 
+from lexer.scanner import scan
+from parser.engine import parse_tokens
+from parser.guided import analyze_syntax
 from ui.server import RunRequest, syntax, tokenize
 
 
@@ -30,7 +33,7 @@ def test_program_grammar_and_independent_tables():
         if parser["conflicts"]:
             assert "run" not in parser
         else:
-            assert parser["run"]["parse_tree"]["symbol"] == "Program"
+            assert parser["run"]["parse_tree"]["symbol"] == grammar["start_symbol"] == "P"
             assert parser["run"]["steps"][-1]["action"] == "accept"
 
 
@@ -51,6 +54,23 @@ def test_derivations_and_ll_transformations():
     expected = " ".join(token["token_type"] for token in tokens)
     assert proof["left"][-1]["Result"] == proof["right"][-1]["Result"] == expected
     assert proof["left"] != proof["right"]
-    assert any("Add" in change["why"] for change in result["recursion"])
+    assert any("+ " in change["why"] for change in result["recursion"])
     assert "warna" in result["factoring"][0]["why"]
     assert result["recommendation"]["name"] == result["winner"]
+
+
+def test_compact_expression_levels_preserve_the_original_ast():
+    for expression in ("2 + 3 * 4", "(2 + 3) * 4", "9 - 3 - 1", "-2 * -3",
+                       "!(1 < 2) || 4 % 2 == 0 && sach", "8 / 4 / 2", "5"):
+        code = f"shuru dass {expression}; mukao"
+        original = parse_tokens(scan(code)["tokens"], code)
+        guided = analyze_syntax(code)
+        assert not guided["errors"]
+        assert guided["parsers"]["LL(1)"]["run"]["status"] == "passed"
+        for parser in guided["parsers"].values():
+            if parser.get("automaton") and parser["is_conflict_free"]:
+                assert parser["run"]["ast"] == original["ast"]
+
+    arithmetic = analyze_syntax("shuru dass 2 + 3 * 4; mukao")
+    assert {"E", "T", "F"} <= arithmetic["symbols"].keys()
+    assert "Expr" not in arithmetic["grammar"]["non_terminals"]

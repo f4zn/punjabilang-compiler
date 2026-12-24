@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=13" />
+  <link rel="stylesheet" href="/static/style.css?v=14" />
 </head>
 <body data-screen="welcome">
   <div class="top-strip" aria-hidden="true"></div>
@@ -45,31 +45,36 @@
       </form>
       <div class="guide-content">
         <section>
-          <h3>1. Write a program</h3>
+          <h3>Example</h3>
           <pre>shuru
     rakh ginti cups = 2;
     badal cups = cups + 1;
     dass cups;
 mukao</pre>
-          <p>This prints 3. End each statement with a semicolon. Use // for comments.</p>
-          <h3>2. Follow the compiler</h3>
-          <p><b>Tokenize</b> splits your code into words and symbols. Select a token to see how it was recognized.</p>
-          <p><b>Parse Kariye</b> checks the structure. Choose a successful parser and generate its tree.</p>
-          <p>Use <b>Code Badlo</b> to fix an error at the reported line.</p>
+          <p>Output <b>3</b></p>
+          <h3>Names and literals</h3>
+          <p>Names begin with A–Z, a–z or _. Digits may follow. Names are case-sensitive and keywords are reserved.</p>
+          <p>Write integers as <code>12</code>, decimals as <code>12.5</code> and single-line text as <code>"ਚਾਹ"</code>. Strings use double quotes without escapes.</p>
+          <p><code>//</code> starts a comment through the end of the line. Spaces, tabs and line breaks separate tokens.</p>
         </section>
         <section>
-          <h3>Language reference</h3>
+          <h3>Keywords</h3>
           <table>
             <tr><th>Program</th><td>shuru begins · mukao ends</td></tr>
             <tr><th>Variables</th><td>rakh declares · badal updates · dass prints</td></tr>
-            <tr><th>Types</th><td>ginti 3 · ashari 2.5 · lafz "chai" · faisla sach or jhoot</td></tr>
-            <tr><th>Choices</th><td>vekh (condition) { … } warna { … }</td></tr>
-            <tr><th>Loops</th><td>dohra (condition) { … } · ruk exits</td></tr>
-            <tr><th>Math</th><td>+ - * / % (remainder)</td></tr>
+            <tr><th>Types</th><td>ginti integer · ashari decimal · lafz string · faisla boolean</td></tr>
+            <tr><th>Booleans</th><td>sach true · jhoot false</td></tr>
+            <tr><th>Choices</th><td>vekh if · warna else · warna vekh else if</td></tr>
+            <tr><th>Loops</th><td>dohra while · ruk break</td></tr>
+          </table>
+          <h3>Operators and delimiters</h3>
+          <table>
+            <tr><th>Assign</th><td>= assigns a value</td></tr>
+            <tr><th>Math</th><td>+ - * / % (remainder) · + also joins strings</td></tr>
             <tr><th>Compare</th><td>== != &lt; &gt; &lt;= &gt;=</td></tr>
             <tr><th>Logic</th><td>&amp;&amp; and · || or · ! negates</td></tr>
+            <tr><th>Delimiters</th><td>( ) group expressions and conditions · { } enclose blocks · ; ends a simple statement</td></tr>
           </table>
-          <p>Start names with a letter or underscore. Digits can follow. Use = to assign and == to compare.</p>
         </section>
       </div>
     </dialog>
@@ -125,6 +130,6 @@ mukao</pre>
   </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

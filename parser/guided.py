@@ -10,6 +10,51 @@ from parser.selector import LOOKAHEAD_SIMPLICITY, build_and_select_parsers
 from pipeline import tokenize_program
 
 
+def compact_grammar(rules):
+    """Bypass expression levels whose only remaining rule delegates to the next."""
+    levels = {
+        "Expr": ("O", "Logical OR"), "And": ("A", "Logical AND"),
+        "Eq": ("Q", "Equality"), "Rel": ("R", "Comparison"),
+        "Add": ("S", "Sum or difference"), "Term": ("T", "Term · product, division or remainder"),
+        "Unary": ("U", "Unary expression"), "Primary": ("F", "Factor"),
+    }
+    aliases = {"Program": "P"}
+    key = {"P": "Program", "P'": "Augmented start"}
+    for name, description in (("StmtList", "Statement list"), ("Stmt", "Statement"),
+                              ("Decl", "Declaration"), ("Assign", "Assignment")):
+        if any(rule.lhs == name for rule in rules):
+            key[name] = description
+    active = []
+    for level in levels:
+        alternatives = [rule.rhs for rule in rules if rule.lhs == level]
+        if alternatives and (level == "Primary" or len(alternatives) > 1):
+            active.append(level)
+    for index, level in enumerate(active):
+        symbol, meaning = levels[level]
+        if index == 0:
+            symbol = "E"
+            meaning = "Expression · " + meaning
+        elif level == "Primary" and active == ["Add", "Primary"]:
+            symbol, meaning = "T", "Term · single factor"
+        aliases[level] = symbol
+        key[symbol] = meaning
+
+    # Work upwards so every skipped level already has a resolved target.
+    for level in reversed(levels):
+        if level not in active:
+            unit = next((p for p in rules if p.lhs == level), None)
+            if unit:
+                aliases[level] = aliases[unit.rhs[0]]
+    compact = []
+    for rule in rules:
+        if rule.lhs in levels and rule.lhs not in active:
+            continue
+        lhs = aliases.get(rule.lhs, rule.lhs)
+        rhs = tuple(aliases.get(s, s) for s in rule.rhs)
+        compact.append((lhs, rhs))
+    return Grammar("P", compact), key
+
+
 def program_grammar(tokens):
     """Keep relevant alternatives and required syntax, even when punctuation is missing."""
     grammar = build_punjabilang_grammar()
@@ -62,7 +107,7 @@ def program_grammar(tokens):
                     if symbol in grammar.non_terminal_set and symbol not in reachable:
                         reachable.add(symbol)
                         pending.append(symbol)
-    return Grammar(grammar.start_symbol, [(p.lhs, p.rhs) for p in rules if p.lhs in reachable])
+    return compact_grammar([p for p in rules if p.lhs in reachable])
 
 
 def predictive_parse(grammar, table, tokens):
@@ -140,10 +185,16 @@ def analyze_syntax(source):
     if lexical["errors"]:
         return {"errors": lexical["errors"]}
     tokens = lexical["tokens"]
-    grammar = program_grammar(tokens)
+    grammar, symbols = program_grammar(tokens)
     bundle = build_and_select_parsers(grammar, cache_result=False)
     transforms = build_ll1_display_steps(grammar)
     transformed = transforms["left_factored"]
+    for symbol in transformed.non_terminals:
+        if symbol not in grammar.non_terminal_set:
+            if symbol.endswith("'"):
+                symbols[symbol] = f"LL(1) · repetitions after {symbol[:-1]}"
+            else:
+                symbols[symbol] = "LL(1) · alternatives after a shared prefix"
     ll = bundle.ll1_display["final_ll1_table"]
     parsers = {"LL(1)": dict(ll, sets=compute_first_follow(transformed))}
     if ll["is_conflict_free"]:
@@ -187,7 +238,8 @@ def analyze_syntax(source):
     tree = proof.get("run", {}).get("parse_tree")
     if tree:
         evidence.update(left=derivation(tree), right=derivation(tree, rightmost=True))
-    return {"grammar": grammar.to_dict(), "sets": bundle.first_follow, "ambiguity": evidence,
+    return {"grammar": grammar.to_dict(), "symbols": symbols,
+            "sets": bundle.first_follow, "ambiguity": evidence,
             "recommendation": recommendation(ranking),
             "recursion": transforms["recursion"], "factoring": transforms["factoring"],
             "augmented": [p.format_rule() for p in grammar.augmented_productions()],

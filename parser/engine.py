@@ -223,9 +223,11 @@ def _lower_stmt(node: ParseTreeNode) -> StmtNode:
 def _lower_expr(node: ParseTreeNode) -> ExprNode:
     """Collapse precedence chains (Expr/And/Eq/Rel/Add/Term/Unary/Primary)."""
     sym = node.symbol
-    if sym in ("Expr", "And", "Eq", "Rel", "Add", "Term"):
-        if len(node.children) == 1:
-            return _lower_expr(node.children[0])
+    # The guided grammar can assign E to any first active precedence level.
+    # Classify its productions by their shape, independent of the short name.
+    if len(node.children) == 1 and not node.children[0].is_terminal:
+        return _lower_expr(node.children[0])
+    if len(node.children) == 3 and node.children[0].symbol != "(":
         left = _lower_expr(node.children[0])
         op = node.children[1]
         right = _lower_expr(node.children[2])
@@ -236,9 +238,7 @@ def _lower_expr(node: ParseTreeNode) -> ExprNode:
             left=left,
             right=right,
         )
-    if sym == "Unary":
-        if len(node.children) == 1:
-            return _lower_expr(node.children[0])
+    if len(node.children) == 2:
         op = node.children[0]
         operand = _lower_expr(node.children[1])
         return UnaryOpNode(
@@ -247,7 +247,7 @@ def _lower_expr(node: ParseTreeNode) -> ExprNode:
             operator=op.lexeme or op.symbol,
             operand=operand,
         )
-    if sym == "Primary":
+    if node.children and node.children[0].is_terminal:
         if len(node.children) == 3:
             return _lower_expr(node.children[1])
         leaf = node.children[0]

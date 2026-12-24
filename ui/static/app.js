@@ -326,19 +326,20 @@
     let dragging = false;
     let startX = 0;
     let startY = 0;
-    viewport.addEventListener("mousedown", (e) => {
+    viewport.addEventListener("pointerdown", (e) => {
       if (e.target.closest("g.node")) return;
+      viewport.setPointerCapture(e.pointerId);
       dragging = true;
       startX = e.clientX - tx;
       startY = e.clientY - ty;
     });
-    window.addEventListener("mousemove", (e) => {
+    viewport.addEventListener("pointermove", (e) => {
       if (!dragging) return;
       tx = e.clientX - startX;
       ty = e.clientY - startY;
       applyTransform();
     });
-    window.addEventListener("mouseup", () => {
+    viewport.addEventListener("lostpointercapture", () => {
       dragging = false;
     });
     viewport.addEventListener("click", (e) => {
@@ -490,58 +491,32 @@
     return lines.join("\n");
   }
 
-  function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly, usedEdges = null, currentStepState = "I0") {
-    const c = dotTheme();
-    const showSet = new Set();
-    for (const st of automaton.states) {
-      if (!visitedOnly || (usedEdges ? usedEdges.states.has(st.label) : visitedSet.has(st.label))) {
-        showSet.add(st.label);
-      }
-    }
+  function buildLrDfaDot(automaton, visitedSet, errorState, visitedOnly, usedEdges = null) {
+    const states = visitedOnly ? usedEdges?.states || visitedSet : null;
     const lines = [
       "digraph LRDFA {",
-      "  rankdir=LR;",
-      '  graph [pad=0.24, nodesep=0.42, ranksep=0.64, splines=spline, forcelabels=true, mclimit=4];',
-      '  node [fontname="Helvetica", fontsize=16, fontcolor="#42132a", shape=box, style="rounded,filled", margin="0.16,0.11"];',
-      '  edge [fontname="Helvetica", fontsize=14, fontcolor="#361a29", color="#926078", penwidth=1.45, arrowsize=0.72];',
-      '  __start [shape=point, width=0.12];',
+      'graph [rankdir=LR, pad=0.25, nodesep=0.46, ranksep=0.85, splines=spline, mclimit=6];',
+      'node [shape=plain, fontname="Courier", fontsize=15];',
+      'edge [fontname="Courier", fontsize=15, color="#71334f", penwidth=1.5, arrowsize=0.8];',
+      'start [shape=point, width=0.1]; start -> I0;',
     ];
-    if (showSet.has("I0")) {
-      lines.push("  __start -> I0;");
+    for (const state of automaton.states) {
+      if (states && !states.has(state.label)) continue;
+      const failed = state.label === errorState;
+      const color = failed ? "#c62828" : "#8e1b4b";
+      const accepting = state.label === automaton.accepting_state;
+      const items = state.items.map(item =>
+        '<TR><TD ALIGN="LEFT">' + esc(item.replace(" -> ", " → ")) + '</TD></TR>'
+      ).join("");
+      const label = `<TABLE BORDER="${accepting ? 3 : 1}" COLOR="${color}" BGCOLOR="${failed ? "#fdecea" : "#ffffff"}" CELLBORDER="0" CELLSPACING="0" CELLPADDING="6">
+        <TR><TD BGCOLOR="${color}"><FONT COLOR="white"><B>${state.label}${accepting ? " · Accept" : ""}</B></FONT></TD></TR>
+        ${items}</TABLE>`;
+      lines.push(`${state.label} [label=<${label}>];`);
     }
-    for (const st of automaton.states) {
-      if (!showSet.has(st.label)) continue;
-      let fill = visitedSet.has(st.label) ? "#FFF6D6" : "#ffffff";
-      let color = "#8e1b4b";
-      let pen = "1.2";
-      if (st.label === currentStepState) {
-        fill = "#FFF3B0";
-        pen = "1.3";
-      }
-      if (st.label === errorState) {
-        fill = "#FDECEA";
-        color = "#C62828";
-      }
-      const accepting = st.label === automaton.accepting_state;
-      const peripheries = accepting ? ", peripheries=2" : "";
-      lines.push(
-        `  ${st.label} [fillcolor="${fill}", color="${color}", penwidth=${pen}${peripheries}, label="${escDot(st.label)}"];`
-      );
-    }
-    if (visitedOnly && usedEdges) {
-      for (const edge of usedEdges.edgeRows) {
-        if (!showSet.has(edge.from) || !showSet.has(edge.to)) continue;
-        lines.push(
-          `  ${edge.from} -> ${edge.to} [label="${escDot(edge.symbol)}"];`
-        );
-      }
-    } else {
-      for (const edge of automaton.edges) {
-        if (!showSet.has(edge.from) || !showSet.has(edge.to)) continue;
-        lines.push(
-          `  ${edge.from} -> ${edge.to} [label="${escDot(edge.symbol)}"];`
-        );
-      }
+    const edges = visitedOnly && usedEdges ? usedEdges.edgeRows : automaton.edges;
+    for (const edge of edges) {
+      if (states && (!states.has(edge.from) || !states.has(edge.to))) continue;
+      lines.push(`${edge.from} -> ${edge.to} [label=<<TABLE BORDER="0" CELLBORDER="0" CELLPADDING="3" BGCOLOR="white"><TR><TD>${esc(edge.symbol)}</TD></TR></TABLE>>];`);
     }
     lines.push("}");
     return lines.join("\n");
@@ -1220,12 +1195,19 @@
       edgeRows: traceEdges,
     };
     const initialStepState = parseStates.length ? parseStates[0] : "I0";
-    const dot = buildLrDfaDot(auto, visitedSet, errorState, lrUsedOnly && canFilterVisited, usedEdges, initialStepState);
+    const dot = buildLrDfaDot(auto, visitedSet, errorState, lrUsedOnly && canFilterVisited, usedEdges);
+    const expand = document.createElement("button");
+    expand.textContent = "Full screen";
+    expand.onclick = () => {
+      const expanded = box.classList.toggle("expanded");
+      expand.textContent = expanded ? "Exit full screen" : "Full screen";
+      expand.focus();
+    };
     const box = createDiagramBox(`${selectedLrParser} LR DFA`, dot, {
       searchPlaceholder: "Search state (e.g. I47)…",
-      extraControls: p.guided ? [stepControls] : [selectEl, lrSwitch, stepControls],
+      extraControls: p.guided ? [expand] : [selectEl, lrSwitch, stepControls],
       initialState: initialStepState,
-      inspectorEl: inspector,
+      inspectorEl: p.guided ? null : inspector,
       onNodeClick: showInspector,
       onEmptyReset: () => {
         selectedLrStateLabel = null;
@@ -1234,7 +1216,12 @@
       },
       height: 520,
     });
+    box.classList.add("item-dfa");
+    box.addEventListener("keydown", event => {
+      if (event.key === "Escape" && box.classList.contains("expanded")) expand.click();
+    });
     container.appendChild(box);
+    if (p.guided) return;
     const showParseStep = (index) => {
       if (!p4 || !p4.steps || !p4.steps.length) return;
       stepIndex.value = Math.max(0, Math.min(p4.steps.length - 1, index));
@@ -1681,14 +1668,19 @@
       if (!panel.isConnected) return;
       panel.innerHTML = renderInlineErrors(data.errors);
       if (!data.parsers) return;
-      const grammar = addDetail(panel, "Grammar for this program", true, content => {
-        content.innerHTML = "<pre>" + esc(renderGrammarGroupedText(data.grammar)) + "</pre>";
-      });
-      grammar.open = true;
+      const grammar = document.createElement("section");
+      grammar.className = "grammar-overview";
+      const key = Object.entries(data.symbols).map(([symbol, meaning]) =>
+        `<dt>${esc(symbol)}</dt><dd>${esc(meaning)}</dd>`).join("");
+      grammar.innerHTML = `<div><h2>Grammar for this program</h2>
+        <pre>${esc(renderGrammarGroupedText(data.grammar))}</pre></div>
+        <aside><h2>Symbol key</h2><dl>${key}
+        <dt>ε</dt><dd>Empty production</dd><dt>•</dt><dd>Current position in a production</dd>
+        <dt>$</dt><dd>End of input</dd></dl></aside>`;
       const rows = Object.entries(data.parsers).map(([name, parser]) => ({
         Parser: name, States: parser.automaton?.state_count ?? "—", Entries: parser.entries,
         Conflicts: parser.conflict_count, Steps: parser.run?.steps.length ?? "—",
-        Result: name === data.winner ? "Recommended" : parser.run?.status ?? "Conflict",
+        Result: name === data.winner ? {__html:'<span class="best-label">Recommended</span>'} : parser.run?.status ?? "Conflict",
         _rowClass: name === data.winner ? "winner-row" : "",
       }));
       const comparison = document.createElement("section");
@@ -1704,17 +1696,24 @@
       const tabs = document.createElement("nav");
       const work = document.createElement("section");
       work.className = "parser-work";
-      panel.append(comparison, tabs, work);
-      for (const name of Object.keys(data.parsers)) {
+      tabs.className = "parser-tabs";
+      tabs.setAttribute("aria-label", "Grammar and parsers");
+      panel.append(tabs, grammar, comparison, work);
+      for (const name of ["Overview", ...Object.keys(data.parsers)]) {
         const tab = document.createElement("button");
         tab.textContent = name === data.winner ? name + " ★" : name;
         tab.onclick = () => {
           for (const other of tabs.children) other.setAttribute("aria-pressed", String(other === tab));
-          renderParserSteps(work, name, data);
+          const overview = name === "Overview";
+          comparison.hidden = grammar.hidden = !overview;
+          work.hidden = overview;
+          work.replaceChildren();
+          if (!overview) renderParserSteps(work, name, data);
+          document.querySelector(".app-shell").scrollTop = 0;
         };
         tabs.append(tab);
-        if (name === (data.winner || "LL(1)")) tab.click();
       }
+      tabs.firstElementChild.click();
     } catch (error) {
       panel.textContent = error.message;
     }
@@ -1731,9 +1730,24 @@
     work.replaceChildren();
     const parser = data.parsers[name];
     const run = parser.run;
-    let number = 0;
+    const bar = document.createElement("nav");
+    bar.className = "step-bar";
+    bar.setAttribute("aria-label", name + " steps");
+    const stage = document.createElement("section");
+    stage.className = "step-stage";
+    work.append(bar, stage);
     function step(title, build) {
-      return addDetail(work, ++number + ". " + title, false, build);
+      const button = document.createElement("button");
+      button.textContent = (bar.childElementCount + 1) + ". " + title;
+      button.onclick = () => {
+        for (const item of bar.children) item.setAttribute("aria-pressed", String(item === button));
+        stage.replaceChildren();
+        build(stage);
+        document.querySelector(".app-shell").scrollTop = 0;
+        button.scrollIntoView({block:"nearest", inline:"nearest"});
+      };
+      bar.append(button);
+      return button;
     }
     function textStep(title, value) {
       step(title, content => {
@@ -1759,13 +1773,11 @@
       const proof = data.ambiguity;
       content.innerHTML = proof.conflicts
         ? "<p>The table is inconclusive about ambiguity.</p>"
-        : `<p><strong>Unambiguous program grammar</strong> · CLR(1) has ${proof.states} states and zero conflicts.
-           Each state and lookahead permits at most one action, so every accepted input has a unique parse.</p>`;
+        : "<p><strong>✓ Unambiguous program grammar</strong></p>";
       if (!proof.left) {
         content.insertAdjacentHTML("beforeend", "<p>The syntax error prevents a complete derivation for this input.</p>");
         return;
       }
-      content.insertAdjacentHTML("beforeend", "<p>Both derivations follow the same tree before LL(1) transformations. Each starts at Program and ends at the input tokens.</p>");
       addDetail(content, "Parse tree · original productions", false, box => {
         box.append(createDiagramBox("Grammar tree", buildParseTreeDot(data.parsers["CLR(1)"].run.parse_tree), {height:470}));
       });
@@ -1776,7 +1788,7 @@
       }
     });
     if (name === "LL(1)") {
-      transformation("Remove left recursion", data.recursion, data.ll.step_2_left_recursion_removed,
+      transformation("Left recursion", data.recursion, data.ll.step_2_left_recursion_removed,
         "No production starts with its own left-hand symbol. Direct left recursion is absent.");
       transformation("Left factoring", data.factoring, data.ll.step_3_left_factored,
         "Compared the first symbols of alternatives for each nonterminal. No two share a nonempty prefix, so no factoring is needed.");
@@ -1787,33 +1799,37 @@
       });
     } else {
       if (name === "SLR(1)") setsStep(data.sets);
-      textStep("Augmented grammar", data.augmented.map((rule,i) => i + ". " + rule).join("\n"));
+      textStep("Augment", data.augmented.map((rule,i) => i + ". " + rule).join("\n"));
       const canonical = name === "LALR(1)" ? data.parsers["CLR(1)"] : parser;
-      textStep("Initial closure I₀", canonical.automaton.states[0].items.join("\n"));
       function dfaStep(table) {
-        step(table.name + " DFA · GOTO and CLOSURE", content => {
+        step(table.name === name ? "DFA" : "CLR DFA", content => {
+          addDetail(content, "Initial closure I₀", false, box => {
+            box.innerHTML = "<pre>" + esc(table.automaton.states[0].items.join("\n")) + "</pre>";
+          });
           selectedLrParser = table.name;
           selectedLrStateLabel = null;
           if (!table.run) {
-            content.textContent = "Table conflicts prevented a run. There are no visited states to display.";
+            content.append("Table conflicts prevented a run. There are no visited states to display.");
             return;
           }
           lrShowAll = false;
-          renderLrSection(content, {guided:true, winner:table.name, parsers:data.parsers}, table.run);
+          const diagram = document.createElement("div");
+          content.append(diagram);
+          renderLrSection(diagram, {guided:true, winner:table.name, parsers:data.parsers}, table.run);
+          addDetail(content, "Completed items", false, box => {
+            box.innerHTML = renderTable(["State","Item"], table.completed, {scrollInside:true});
+          });
         });
       }
       dfaStep(canonical);
-      step("Completed items", content => {
-        content.innerHTML = renderTable(["State","Item"], canonical.completed, {scrollInside:true});
-      });
       if (name === "LALR(1)") {
         step("CLR(1) table", content => { content.innerHTML = actionTable(canonical); });
-        step("Merge identical LR(0) cores", content => {
+        step("Merge cores", content => {
           content.innerHTML = renderTable(["CLR","LALR","Items"], parser.merges, {scrollInside:true});
         });
         dfaStep(parser);
       }
-      step(name + " ACTION and GOTO", content => { content.innerHTML = actionTable(parser); });
+      step("ACTION / GOTO", content => { content.innerHTML = actionTable(parser); });
     }
     if (!run) {
       const conflicts = document.createElement("div");
@@ -1822,22 +1838,17 @@
         "\nConflicts prevent deterministic stack execution and tree generation.";
       work.append(conflicts);
     } else {
-      step("Stack · Input · Action", content => {
+      step("Stack", content => {
         content.innerHTML = renderTable(["stack","input","action"], run.steps, {scrollInside:true});
       });
     }
-    const generate = document.createElement("button");
-    generate.className = "btn-primary";
-    generate.textContent = "Generate Parse Tree";
-    generate.disabled = run?.status !== "passed";
-    const tree = document.createElement("section");
-    generate.onclick = () => {
+    const generate = step("Generate Parse Tree", tree => {
       const title = document.createElement("h2");
       title.textContent = name + " · Parse tree";
       tree.replaceChildren(title, createDiagramBox(name, buildParseTreeDot(run.parse_tree), {height:560}));
-      tree.scrollIntoView({block:"start"});
-    };
-    work.append(generate, tree);
+    });
+    generate.disabled = run?.status !== "passed";
+    bar.firstElementChild.click();
   }
 
   function renderLexicalScreen(host, result) {
