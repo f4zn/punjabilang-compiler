@@ -1,5 +1,19 @@
 # PunjabiLang: compiler front-end with visible phases
 
+## Guided workflow (takes precedence over older screen and phase numbering below)
+- Preserve the current design. Welcome and language guide -> editor -> Tokenize
+  -> token table, selectable token DFA and symbol table. Show errors in the
+  responsible phase and block progression on errors. Use Punjabi navigation.
+- Syntax uses a program-specific subset of the defined grammar for all five
+  independent parser tabs. Show each method's complete steps and conflicts.
+  Recommend a successful parser with reasons. Users can generate a parse
+  tree from any conflict-free parser that accepts their input.
+- Semantic uses the chosen tree. Show unique productions and semantic rules
+  in two columns, then Generate Annotated Parse Tree, inherited and synthesized
+  attributes, checks and updated symbols. Show statically known values in
+  both tree and table. Mark runtime-dependent values explicitly.
+- Later phases are intermediate code generation, optimization and target code.
+
 University compiler construction project. Users write PunjabiLang in a web
 page and see the output of EVERY phase. Students must defend all code in a
 viva, so prefer clear textbook algorithms over clever code.
