@@ -134,8 +134,8 @@ def _finalize_table(
                         ),
                     }
                 )
-                # Keep the first entry deterministically for inspection only.
-                action[sid][term] = entries[0]
+                # Conflicted tables are display-only. Preserve every candidate.
+                action[sid][term] = " / ".join(entries)
 
     return LRParserTable(
         name=name,

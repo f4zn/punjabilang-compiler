@@ -41,6 +41,8 @@ def test_conflict_paths_follow_real_dfa_edges_without_running_parser():
     parser = analyze_syntax("shuru dass 2 + 3 / 4; mukao")["parsers"]["LR(0)"]
     assert parser["conflicts"] and "run" not in parser
     for conflict in parser["conflicts"]:
+        cell = parser["action"][conflict["state"]][conflict["terminal"]]
+        assert cell.split(" / ") == conflict["entries"]
         current = "I0"
         for edge in parser["conflict_paths"][conflict["state"]]:
             assert edge in parser["automaton"]["edges"]

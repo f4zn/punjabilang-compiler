@@ -1697,17 +1697,18 @@
       tools.className = "syntax-tools";
       const selected = document.createElement("section");
       selected.className = "parser-selection";
-      panel.append(tools, tabs, selected, work);
-      for (const [label, section] of [["Compare parsers", comparison], ["Active Grammar", grammar]]) {
-        const dialog = document.createElement("dialog");
-        dialog.setAttribute("aria-label", label);
-        dialog.innerHTML = '<form method="dialog"><button>Close ×</button></form>';
-        dialog.append(section);
-        const button = document.createElement("button");
-        button.textContent = label;
-        button.onclick = () => dialog.showModal();
-        tools.append(button, dialog);
-      }
+      const dialog = document.createElement("dialog");
+      dialog.setAttribute("aria-label", "Active Grammar");
+      dialog.innerHTML = '<form method="dialog"><button>Close ×</button></form>';
+      dialog.append(grammar);
+      const button = document.createElement("button");
+      button.textContent = "Active Grammar";
+      button.onclick = () => dialog.showModal();
+      tools.append(button, dialog);
+      const card = document.createElement("section");
+      card.className = "parser-card";
+      card.append(tabs, selected, work);
+      panel.append(tools, comparison, card);
       for (const [name, parser] of Object.entries(data.parsers)) {
         const tab = document.createElement("button");
         const count = parser.conflict_count;
@@ -1721,7 +1722,8 @@
           const reason = name === data.winner ? "Recommended · " + best.reason
             : count ? (parser.automaton ? "Open DFA to inspect the conflicting actions." : "Conflicting table entries prevent parsing.")
             : passed ? "Accepted without conflicts." : "The input contains a syntax error.";
-          selected.innerHTML = `<h2>${esc(name)} selected</h2><p>${esc(reason)}</p>`;
+          const heading = count ? "Fails · " + status : name + " selected";
+          selected.innerHTML = `<h2>${esc(heading)}</h2><p>${esc(reason)}</p>`;
           renderParserSteps(work, name, data);
         };
         tabs.append(tab);
@@ -1737,6 +1739,14 @@
     const rows = parser.automaton.states.map(({label}) => ({
       State: label, ...parser.action[label], ...parser.goto[label],
     }));
+    const byState = new Map(rows.map(row => [row.State, row]));
+    for (const conflict of parser.conflicts) {
+      const row = byState.get(conflict.state);
+      const actions = row[conflict.terminal];
+      row[conflict.terminal] = {
+        __html: `<mark class="action-conflict" title="${esc(conflict.reason)}">⚠ ${esc(actions)}</mark>`
+      };
+    }
     return renderTable(["State", ...parser.terminals, ...parser.non_terminals], rows, {scrollInside:true});
   }
 
@@ -1744,26 +1754,13 @@
     work.replaceChildren();
     const parser = data.parsers[name];
     const run = parser.run;
-    const bar = document.createElement("nav");
-    bar.className = "step-bar";
-    bar.setAttribute("aria-label", name + " steps");
-    const stage = document.createElement("section");
-    stage.className = "step-stage";
-    work.append(bar, stage);
+    let number = 0;
     function step(title, build) {
-      const button = document.createElement("button");
-      button.textContent = (bar.childElementCount + 1) + ". " + title;
-      button.onclick = event => {
-        for (const item of bar.children) item.setAttribute("aria-pressed", String(item === button));
-        stage.replaceChildren();
-        build(stage);
-        if (event.isTrusted) {
-          work.scrollIntoView({block:"start"});
-          button.scrollIntoView({block:"nearest", inline:"nearest"});
-        }
-      };
-      bar.append(button);
-      return button;
+      const row = addDetail(work, title, false, build);
+      row.classList.add("parser-step");
+      const badge = document.createElement("span");
+      badge.textContent = ++number;
+      row.querySelector("summary").prepend(badge);
     }
     function textStep(title, value) {
       step(title, content => {
@@ -1892,7 +1889,6 @@
     };
     generate.disabled = run?.status !== "passed";
     work.append(generate, tree);
-    bar.firstElementChild.click();
   }
 
   function renderLexicalScreen(host, result) {

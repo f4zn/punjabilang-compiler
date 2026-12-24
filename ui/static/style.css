@@ -451,7 +451,7 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 #syntax .parser-selection p { margin:0; }
 [data-theme="light"] #syntax { --lines:#cbbbc2; --panel:#faf5f7; }
 [data-theme="light"] #syntax .phase-details > summary { background:var(--panel); }
-#syntax .step-stage select { margin:10px 0; }
+#syntax .parser-step select { margin:10px 0; }
 #syntax .inline-error-box { margin-top:12px; }
 #syntax .grammar-overview {
   background:var(--panel);
@@ -474,7 +474,7 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 #syntax .phase-details > summary::-webkit-details-marker { display:none; }
 #syntax .phase-details > summary::after { flex:none; margin-left:auto; }
 #syntax .generate-tree { display:flex; margin:10px 0 10px auto; }
-#syntax nav.parser-tabs, #syntax nav.step-bar {
+#syntax nav.parser-tabs {
   clear:both;
   flex-wrap:nowrap;
   overflow-x:auto;
@@ -496,25 +496,28 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 #syntax nav.parser-tabs button[aria-pressed="true"] { box-shadow:inset 0 0 0 1px var(--accent); }
 #syntax .parser-tabs .ok { color:var(--passed); }
 #syntax .parser-tabs .failed { color:var(--failed); }
-#syntax nav.step-bar { top:94px; gap:4px; border-bottom:1px solid var(--lines); }
-#syntax nav.step-bar button {
-  background:transparent;
-  color:var(--text);
-  flex:1 0 auto;
-  padding:0 8px;
-  font-size:14px;
-  border:0;
-  border-radius:7px;
+#syntax .parser-card {
+  margin-top:20px; padding:clamp(10px,2vw,30px);
+  border:1px solid var(--lines); border-radius:14px;
 }
-#syntax nav.step-bar button:is([aria-pressed="true"],:hover) {
-  color:var(--accent);
-  background:var(--tint);
-  box-shadow:inset 0 -3px var(--accent);
+#syntax .parser-step.phase-details {
+  margin:0; border:0; border-bottom:1px solid var(--lines); border-radius:0;
 }
-#syntax .step-stage { padding:10px 0; }
-#syntax .step-stage > div > h3 { margin:10px 0; }
-#syntax .step-stage > details > summary { height:44px; }
-#syntax .step-stage > .table-wrap { max-height:calc(100dvh - 320px); }
+#syntax .parser-step > summary {
+  min-height:66px; height:auto; padding:10px 0; gap:14px; font-weight:700; background:var(--bg);
+}
+#syntax .parser-step > summary span {
+  display:grid; place-items:center; flex:none; width:32px; height:32px;
+  border:1px solid var(--muted); border-radius:50%; font-size:15px; font-weight:400;
+}
+#syntax .parser-step > summary:hover, #syntax .parser-step[open] > summary {
+  background:var(--tint); color:var(--accent);
+}
+#syntax .action-conflict {
+  display:inline-block; padding:4px 8px; border-radius:5px; border:1px solid currentColor;
+  color:var(--failed); background:var(--fail-bg); font-weight:700;
+}
+#syntax td:has(.action-conflict) { background:var(--fail-bg); }
 #syntax .item-dfa .diagram-viewport { height:max(300px, calc(100dvh - 460px)) !important; touch-action:none; }
 #syntax .item-dfa.expanded { position:fixed; inset:0; z-index:10; }
 #syntax .item-dfa.expanded .diagram-viewport { flex:1; }
