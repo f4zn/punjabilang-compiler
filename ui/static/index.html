@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=7" />
+  <link rel="stylesheet" href="/static/style.css?v=8" />
 </head>
 <body data-screen="welcome">
   <div class="top-strip" aria-hidden="true"></div>
@@ -31,14 +31,22 @@
   </header>
   <div class="app-shell">
     <main id="welcome">
+      <p>Jee Aayan Nu!</p>
       <h1>Punjabi Aa Gaye Oye!</h1>
-      <p>Jee Aayan Nu! Write your first PunjabiLang program.</p>
+      <p>Write a program in PunjabiLang and follow each step of compilation.</p>
+      <button class="btn-primary" id="start-btn">Chalo Shuru Kariye! →</button>
+    </main>
+    <dialog id="guide" aria-labelledby="guide-title">
+      <form method="dialog"><h2 id="guide-title">PunjabiLang quick guide</h2><button autofocus>Close ×</button></form>
+      <h3>Your first program</h3>
+      <p>Begin with shuru and finish with mukao. End declarations, updates, print and break statements with a semicolon.</p>
       <pre>shuru
     rakh ginti cha = 2;
     dass "Chaa tayyar!";
     dass cha;
 mukao</pre>
-      <h2>Quick guide</h2>
+      <p>Choose an example or write your own. Click Tokenize and select any lexeme to trace its characters. Use Code Badlo to correct errors and tokenize again.</p>
+      <h3>Keywords and symbols</h3>
       <table>
         <tr><th>Program</th><td>shuru (start) · mukao (end)</td></tr>
         <tr><th>Statements</th><td>rakh (declare) · badal (update) · dass (print)</td></tr>
@@ -48,8 +56,36 @@ mukao</pre>
         <tr><th>Operators</th><td>= + - * / % == != &lt; &gt; &lt;= &gt;= &amp;&amp; || !</td></tr>
         <tr><th>Delimiters</th><td>( ) { } ;</td></tr>
       </table>
-      <button class="btn-primary" id="start-btn">Chalo Shuru Kariye! →</button>
-    </main>
+      <h3>Names and values</h3>
+      <p>Declare a variable before use. Names are case-sensitive. Start with an ASCII letter or underscore, then use letters, digits or underscores. Keywords are reserved.</p>
+      <pre>rakh ginti count = 3;
+rakh ashari price = 12.5;
+rakh lafz greeting = "Jee Aayan Nu!";
+rakh faisla ready = sach;
+badal count = count + 1; // update</pre>
+      <p>Decimals need digits on both sides of the point. A ginti can widen to ashari. The reverse gives a type error. Double quotes hold single-line Unicode text without escapes. Two slashes start a comment to the end of the line.</p>
+      <h3>Conditions and loops</h3>
+      <pre>dohra (count &gt; 0) {
+    vekh (count == 1) {
+        dass "Aakhri!";
+        ruk;
+    } warna {
+        dass count;
+    }
+    badal count = count - 1;
+}</pre>
+      <p>Put a faisla condition in parentheses and the body in braces. Chain alternatives with <code>warna vekh</code>. A loop repeats while its condition is sach. Use <code>ruk;</code> inside a loop to exit it. The interpreter allows 10,000 iterations across all loops.</p>
+      <p>Each block has its own scope. Declare each name once per scope. An inner declaration can shadow an outer one.</p>
+      <h3>Expressions, highest precedence first</h3>
+      <ul>
+        <li>Use parentheses for grouping. Unary <code>-</code> negates a number and <code>!</code> flips a faisla.</li>
+        <li><code>* / %</code> multiply, divide or take the remainder. Division yields ashari. Remainder requires two ginti values. Divisors must be nonzero.</li>
+        <li><code>+ -</code> add or subtract numbers. Use <code>+</code> to join two lafz values.</li>
+        <li><code>&lt; &gt; &lt;= &gt;=</code> compare numbers.</li>
+        <li><code>== !=</code> test equality or inequality for matching types or two numbers. A single <code>=</code> assigns a value.</li>
+        <li><code>&amp;&amp;</code> requires both conditions to hold. <code>||</code> requires at least one.</li>
+      </ul>
+    </dialog>
     <main id="lexical"></main>
     <aside class="left-pane" aria-label="Code editor and output">
       <section class="editor-section" aria-label="Source code editor">
@@ -101,6 +137,6 @@ mukao</pre>
   </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

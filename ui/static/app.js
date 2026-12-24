@@ -1664,13 +1664,28 @@
     const graph = host.querySelector("#token-graph");
     function inspect(index) {
       const token = result.tokens[index];
-      const diagram = result.diagrams[token.accepting_state];
-      const edges = token.path.slice(1).map((to, i) => ({from: token.path[i], to}));
-      const dot = buildLexerDfaDot(diagram, false, {used_lexer_edges: edges});
+      const characters = Array.from(token.lexeme);
+      const trace = document.createElement("div");
+      trace.className = "token-trace";
+      trace.tabIndex = 0;
+      token.path.forEach((state, step) => {
+        if (step > 0) {
+          const edge = document.createElement("span");
+          edge.className = "trace-edge";
+          const character = characters[step - 1];
+          edge.textContent = character === " " ? "space" : character === "\t" ? "tab" : character;
+          trace.append(edge);
+        }
+        const node = document.createElement("span");
+        node.className = "trace-state";
+        node.textContent = "S" + state;
+        node.title = step === 0 ? "Start" : "Step " + step;
+        trace.append(node);
+      });
       const caption = document.createElement("p");
-      const lookup = keywordSet.has(token.token_type) ? " · id → Keyword" : "";
-      caption.textContent = token.lexeme + lookup + " · S" + token.path.join(" → S");
-      graph.replaceChildren(caption, createDiagramBox("Token DFA", dot, {height: 300}));
+      const lookup = keywordSet.has(token.token_type) ? "id → Keyword" : tokenTypeLabel(token.token_type);
+      caption.textContent = `${token.lexeme} · Line ${token.line}, column ${token.column} · ${lookup}`;
+      graph.replaceChildren(caption, trace);
     }
     for (const button of host.querySelectorAll("[data-token]")) {
       button.onclick = () => {
@@ -1730,14 +1745,14 @@
       }
     });
     document.addEventListener("keydown", (e) => {
-      if (document.body.dataset.screen !== "compiler" || !lastRun || document.activeElement === elEditor) return;
+      if (document.getElementById("guide").open || document.body.dataset.screen !== "compiler" || !lastRun || document.activeElement === elEditor) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const reachedCount = getReachedCount();
       if (e.key === "ArrowLeft" && activePhase > 1) setActivePhase(activePhase - 1);
       if (e.key === "ArrowRight" && activePhase < reachedCount) setActivePhase(activePhase + 1);
     });
     document.getElementById("start-btn").onclick = () => showScreen("editor");
-    document.getElementById("guide-btn").onclick = () => showScreen("welcome");
+    document.getElementById("guide-btn").onclick = () => document.getElementById("guide").showModal();
     document.getElementById("edit-btn").onclick = () => showScreen("editor");
     elRunBtn.addEventListener("click", tokenize);
     elExample.addEventListener("change", () => loadExample(elExample.value));
