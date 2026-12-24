@@ -287,9 +287,101 @@ body[data-screen="editor"] .left-pane {
 #lexical .table-wrap, #lexical .symbol-table-wrap { max-height:none; overflow-x:auto; margin-bottom:20px; }
 #lexical table { margin:0; }
 #token-select { width:100%; }
+#token-graph { container-type:inline-size; }
+.trace-state { width:clamp(44px, 7.4cqw, 64px); height:clamp(44px, 7.4cqw, 64px); }
+.trace-edge { min-width:clamp(32px, 6.5cqw, 68px); }
 #lexical [data-token] { max-width:30vw; height:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width:1099px) {
   body:not([data-screen="compiler"]) { grid-template-rows:10px auto minmax(0,1fr) 28px; }
   body:not([data-screen="compiler"]) .top-header,
   .top-header .control-row { flex-wrap:wrap; height:auto; padding-block:6px; }
 }
+
+/* Light presentation theme */
+[data-theme="light"] {
+  --text:#291e26;
+  --panel:#faf7f9;
+  --lines:#e6e6e6;
+  --paper-shadow:0 5px 22px #6114370c;
+}
+[data-theme="light"] .top-header {
+  box-shadow:0 2px 12px #6114370a;
+  z-index:1;
+}
+[data-theme="light"] .top-header button:not(.btn-primary) {
+  background:white;
+  color:var(--maroon);
+  border-color:#d9b9c7;
+}
+[data-theme="light"] .top-header button:not(.btn-primary):hover { background:var(--tint); }
+[data-theme="light"] [data-screen="welcome"] .app-shell {
+  position:relative;
+  isolation:isolate;
+  background:radial-gradient(ellipse at bottom, #fff5f8, white 64%);
+}
+[data-theme="light"] [data-screen="welcome"] .app-shell::before,
+[data-theme="light"] [data-screen="welcome"] .app-shell::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:min(30vw,45vh);
+  aspect-ratio:1;
+  background:
+    radial-gradient(circle, white 6%, transparent 7%) center / 48px 48px,
+    repeating-conic-gradient(from 45deg, #8e1b4b 0deg 45deg, #db82a3 45deg 90deg, transparent 90deg 135deg, #b33965 135deg 180deg) center / 48px 48px;
+  mask-image:linear-gradient(135deg, black, #0005 32%, transparent 55%);
+  clip-path:polygon(0 0,100% 0,0 100%);
+  pointer-events:none;
+}
+[data-theme="light"] [data-screen="welcome"] .app-shell::before { top:0; left:0; }
+[data-theme="light"] [data-screen="welcome"] .app-shell::after { bottom:0; right:0; transform:rotate(180deg); }
+[data-theme="light"] #welcome { font-family:var(--font-text),sans-serif; }
+[data-theme="light"] #welcome::before {
+  content:"";
+  width:76px;
+  height:76px;
+  background:url("/static/sarson-flower.svg") center / contain no-repeat;
+}
+[data-theme="light"] #welcome h1 {
+  color:var(--maroon);
+  font-family:Georgia,serif;
+  font-size:clamp(40px,6.8vw,96px);
+  letter-spacing:-.045em;
+  margin:0;
+}
+[data-theme="light"] #welcome p:first-child {
+  font:700 18px var(--font-code);
+  letter-spacing:.08em;
+}
+[data-theme="light"] #start-btn { box-shadow:0 8px 22px #8e1b4b30; }
+[data-theme="light"] :is(#guide-title, #guide h3, #lexical h1, #lexical h2, .file-tab, .panel-label) {
+  color:var(--maroon);
+  font-weight:700;
+}
+[data-theme="light"] #guide form,
+[data-theme="light"] :is(.file-tab, .panel-label) { background:var(--tint); }
+[data-theme="light"] #guide pre { border-left:4px solid var(--maroon); }
+[data-theme="light"] #guide th { background:var(--tint); color:var(--maroon); }
+[data-theme="light"] #guide td { border-bottom:1px solid var(--lines); }
+[data-theme="light"] [data-screen="editor"] .left-pane { padding:2vh 2vw; }
+[data-theme="light"] .editor-section,
+[data-theme="light"] #lexical :is(.table-wrap,.symbol-table-wrap,.token-trace) {
+  border-radius:10px;
+  box-shadow:var(--paper-shadow);
+}
+[data-theme="light"] .editor-section { overflow:hidden; }
+[data-theme="light"] .line-numbers { background:var(--panel); }
+[data-theme="light"] [data-screen="editor"] :is(.editor-input,.editor-highlight,.line-numbers) { font-size:17px; line-height:1.6; }
+[data-theme="light"] table.data-table th { background:#4472c4; color:white; font-weight:700; }
+[data-theme="light"] #lexical h2 { font-size:21px; }
+[data-theme="light"] #lexical [data-token] { color:var(--maroon); background:white; border-color:#dec6d0; }
+[data-theme="light"] #lexical :is(.winner-row [data-token], [data-token]:hover) { background:var(--maroon); color:white; }
+[data-theme="light"] #token-select { border-color:#bb839a; background:var(--tint); }
+[data-theme="light"] .token-trace {
+  background:radial-gradient(#e5dce0 1px, transparent 1.2px) 0 0 / 16px 16px white;
+  border:1px solid #e4d5dd;
+  color:var(--maroon);
+}
+[data-theme="light"] .trace-state { background:white; color:var(--text); }
+[data-theme="light"] .trace-state:last-child { color:var(--maroon); background:var(--tint); }
+

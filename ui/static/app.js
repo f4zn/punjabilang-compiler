@@ -1739,7 +1739,7 @@
 
   async function init() {
     const savedTheme = localStorage.getItem("punjabi-theme");
-    const initialTheme = savedTheme === "light" ? "light" : "dark";
+    const initialTheme = savedTheme === "dark" ? "dark" : "light";
     document.documentElement.dataset.theme = initialTheme;
     if (elTheme) {
       elTheme.textContent = initialTheme === "dark" ? "Light theme" : "Dark theme";
