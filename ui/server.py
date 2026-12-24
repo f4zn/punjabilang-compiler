@@ -19,7 +19,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from pipeline import get_static_artifacts, run_program
+from core.tokens import KEYWORDS
+from pipeline import get_static_artifacts, run_program, tokenize_program
 
 EXAMPLES_DIR = ROOT_DIR / "examples"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -146,6 +147,16 @@ class RunRequest(BaseModel):
 def serve_index() -> FileResponse:
     """Serve the offline single-page UI."""
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/keywords")
+def keywords() -> dict[str, Any]:
+    return {"keywords": list(KEYWORDS)}
+
+
+@app.post("/api/tokenize")
+def tokenize(req: RunRequest) -> dict[str, Any]:
+    return _format_ui_floats(tokenize_program(req.code))
 
 
 @app.get("/api/static")

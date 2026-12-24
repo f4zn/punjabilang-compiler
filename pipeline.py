@@ -12,6 +12,8 @@ from typing import Any
 
 from core.symbol_table import make_unchanged_snapshot
 from core.tokens import KEYWORDS
+from functools import cache
+
 from icg.selector import generate_intermediate
 from lexer.followpos_dfa import LexerDFA, build_followpos_dfa
 from lexer.scanner import scan
@@ -34,11 +36,21 @@ class _StaticPipelineCache:
 _CACHE: _StaticPipelineCache | None = None
 
 
+@cache
+def _lexer() -> LexerDFA:
+    return build_followpos_dfa()
+
+
+def tokenize_program(source: str) -> dict[str, Any]:
+    """Scan by maximal munch independently of parser construction."""
+    return scan(source, _lexer())
+
+
 def _get_cache() -> _StaticPipelineCache:
     """Build and cache token DFA, grammar sets, LR automata, and selected parser."""
     global _CACHE
     if _CACHE is None:
-        dfa = build_followpos_dfa()
+        dfa = _lexer()
         bundle = build_and_select_parsers()
         _CACHE = _StaticPipelineCache(
             lexer_dfa=dfa,

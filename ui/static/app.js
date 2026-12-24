@@ -1593,7 +1593,7 @@
         { phase: 6, name: "Intermediate", status: run.intermediate.status },
         { phase: 7, name: "Output", status: run.progress[5].status },
       ];
-      activePhase = run.failedTab || 1;
+      activePhase = 2;
 
       renderLeftOutputAndDiagnostics(run);
       renderProgressBar(run.tabs);
@@ -1618,14 +1618,62 @@
     }
   }
 
+  async function tokenize() {
+    const source = elEditor.value;
+    elRunBtn.disabled = true;
+    try {
+      const response = await fetch("/api/tokenize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({code: source}),
+      });
+      if (!response.ok) throw new Error("Tokenization failed. Please retry.");
+      const result = await response.json();
+      if (source !== elEditor.value || document.body.dataset.screen !== "editor") return;
+      showScreen("lexical");
+      const host = document.getElementById("lexical");
+      host.replaceChildren(renderPhase1(result));
+      const parse = document.createElement("button");
+      parse.className = "btn-primary";
+      parse.textContent = "Chalo Parse Kariye! →";
+      parse.disabled = result.errors.length > 0;
+      parse.onclick = () => {
+        showScreen("compiler");
+        runCode();
+      };
+      host.append(parse);
+    } catch (error) {
+      document.getElementById("status-left").textContent = error.message;
+    } finally {
+      elRunBtn.disabled = false;
+    }
+  }
+
+  function showScreen(screen) {
+    document.body.dataset.screen = screen;
+    document.querySelector(".app-shell").scrollTop = 0;
+    document.getElementById("status-left").textContent = {
+      welcome: "Jee Aayan Nu!", editor: "Source editor", lexical: "Lexical Analyzer",
+      compiler: "Parsing…",
+    }[screen];
+    document.getElementById("status-right").textContent = "";
+    elEditor.readOnly = screen === "compiler";
+    if (screen === "editor") {
+      lastRun = null;
+      syncEditor();
+      elEditor.focus();
+    }
+  }
+
   async function loadExample(name) {
+    const previous = elEditor.value;
     const resp = await fetch(`/api/examples/${encodeURIComponent(name)}`);
     if (!resp.ok) return;
     const data = await resp.json();
+    if (previous !== elEditor.value || elExample.value !== name) return;
     elEditor.value = data.code;
     if (elFileTab) elFileTab.textContent = name;
     syncEditor();
-    await runCode();
   }
 
   async function init() {
@@ -1639,7 +1687,6 @@
         document.documentElement.dataset.theme = next;
         localStorage.setItem("punjabi-theme", next);
         elTheme.textContent = next === "dark" ? "Light theme" : "Dark theme";
-        runCode();
       });
     }
     elEditor.addEventListener("input", syncEditor);
@@ -1647,22 +1694,25 @@
     elEditor.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
-        runCode();
+        elRunBtn.click();
       }
     });
     document.addEventListener("keydown", (e) => {
-      if (document.activeElement === elEditor) return;
+      if (document.body.dataset.screen !== "compiler" || !lastRun || document.activeElement === elEditor) return;
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const reachedCount = getReachedCount();
       if (e.key === "ArrowLeft" && activePhase > 1) setActivePhase(activePhase - 1);
       if (e.key === "ArrowRight" && activePhase < reachedCount) setActivePhase(activePhase + 1);
     });
-    elRunBtn.addEventListener("click", runCode);
+    document.getElementById("start-btn").onclick = () => showScreen("editor");
+    document.getElementById("guide-btn").onclick = () => showScreen("welcome");
+    document.getElementById("edit-btn").onclick = () => showScreen("editor");
+    elRunBtn.addEventListener("click", tokenize);
     elExample.addEventListener("change", () => loadExample(elExample.value));
 
     try {
       const [staticResp, exResp] = await Promise.all([
-        fetch("/api/static"),
+        fetch("/api/keywords"),
         fetch("/api/examples"),
       ]);
       staticData = await staticResp.json();
@@ -1704,7 +1754,9 @@
         syncEditor();
       }
     } catch (err) {
-      elPhases.innerHTML = `<div class="inline-error-box">Startup error: ${esc(err.message)}</div>`;
+      document.getElementById("status-left").textContent = err.message;
+    } finally {
+      elRunBtn.disabled = false;
     }
   }
 

@@ -231,3 +231,38 @@ table.data-table tr.winner-row td { background:var(--tint); }
 @media (max-width:1279px) { .step-pill { font-size:14px; } }
 .code-listing { margin:0 0 16px; padding:16px; border:1px solid var(--lines); border-radius:6px; background:var(--panel); line-height:1.7; overflow-x:auto; }
 .choice-note { margin:16px 0; font-family:var(--font-text); font-size:16px; color:var(--muted); }
+
+/* Guided screens reuse the editor theme and controls. */
+body:not([data-screen="welcome"]) #welcome,
+body:not([data-screen="lexical"]) #lexical,
+body:not([data-screen="compiler"]) .right-pane,
+body:not([data-screen="editor"]) #guide-btn,
+body:not([data-screen="editor"]) #example-select,
+body:not([data-screen="editor"]) #run-btn,
+body:is([data-screen="welcome"], [data-screen="editor"]) #edit-btn,
+body:is([data-screen="welcome"], [data-screen="lexical"]) .left-pane,
+body[data-screen="editor"] .left-pane > :not(.editor-section) { display:none; }
+body:not([data-screen="compiler"]) .app-shell {
+  display:block;
+  overflow:auto;
+}
+body[data-screen="editor"] .left-pane {
+  grid-template-rows:1fr;
+  height:100%;
+}
+#welcome, #lexical {
+  margin:auto;
+  max-width:1100px;
+  padding:clamp(12px, 3vw, 36px);
+}
+#welcome { max-width:850px; }
+#welcome pre { padding:16px; background:var(--panel); overflow:auto; }
+#welcome table, #lexical table { width:100%; margin:16px 0; }
+#welcome td, #welcome th { white-space:normal; padding:8px; text-align:left; }
+#lexical { overflow-wrap:anywhere; }
+#lexical .table-wrap { max-height:none; }
+@media (max-width:1099px) {
+  body:not([data-screen="compiler"]) { grid-template-rows:10px auto minmax(0,1fr) 28px; }
+  body:not([data-screen="compiler"]) .top-header,
+  .top-header .control-row { flex-wrap:wrap; height:auto; padding-block:6px; }
+}
