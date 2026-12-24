@@ -428,7 +428,7 @@
         const others = labels.filter((label) => label !== "NEWLINE" && label !== "WS");
         return ["newline, space", ...others.map((label) => labelMap[label] || label)].join(", ");
       }
-      if (labels.length > 4) return "any except newline";
+      if (labels.length > 4) return "except quote or newline";
       if (labels.includes("NEWLINE")) {
         const others = labels.filter((label) => label !== "NEWLINE");
         return ["newline", ...others.map((label) => labelMap[label] || label)].join(", ");
@@ -473,7 +473,7 @@
       if (usedOnly && (!usedStates.has(edge.from) || !usedStates.has(edge.to) || !usedEdges.has(`${edge.from}->${edge.to}`))) continue;
       const lbl = displayLabels(edge.labels);
       lines.push(
-        `  S${edge.from} -> S${edge.to} [label="${escDot(lbl)}"];`
+        `  S${edge.from} -> S${edge.to} [label="${escDot(lbl)}", penwidth=${usedEdges.has(`${edge.from}->${edge.to}`) ? 3 : 1.3}];`
       );
     }
     lines.push("}");
@@ -1632,7 +1632,7 @@
       if (source !== elEditor.value || document.body.dataset.screen !== "editor") return;
       showScreen("lexical");
       const host = document.getElementById("lexical");
-      host.replaceChildren(renderPhase1(result));
+      renderLexicalScreen(host, result);
       const parse = document.createElement("button");
       parse.className = "btn-primary";
       parse.textContent = "Chalo Parse Kariye! →";
@@ -1647,6 +1647,38 @@
     } finally {
       elRunBtn.disabled = false;
     }
+  }
+
+  function renderLexicalScreen(host, result) {
+    const rows = result.tokens.map((token, index) => ({
+      Lexeme: {__html: `<button data-token="${index}">${esc(token.lexeme)}</button>`},
+      "Token Type": tokenTypeLabel(token.token_type),
+      Line: token.line,
+      Column: token.column,
+    }));
+    host.innerHTML = "<h1>Lexical Analyzer</h1>" + renderInlineErrors(result.errors)
+      + `<h2>Tokens (${rows.length})</h2>`
+      + renderTable(["Lexeme", "Token Type", "Line", "Column"], rows)
+      + "<h2>Token DFA</h2><div id='token-graph'>No tokens to inspect.</div>"
+      + "<h2>Symbol table</h2>" + renderSymbolTable(result.symbol_table, 1);
+    const graph = host.querySelector("#token-graph");
+    function inspect(index) {
+      const token = result.tokens[index];
+      const diagram = result.diagrams[token.accepting_state];
+      const edges = token.path.slice(1).map((to, i) => ({from: token.path[i], to}));
+      const dot = buildLexerDfaDot(diagram, false, {used_lexer_edges: edges});
+      const caption = document.createElement("p");
+      const lookup = keywordSet.has(token.token_type) ? " · id → Keyword" : "";
+      caption.textContent = token.lexeme + lookup + " · S" + token.path.join(" → S");
+      graph.replaceChildren(caption, createDiagramBox("Token DFA", dot, {height: 300}));
+    }
+    for (const button of host.querySelectorAll("[data-token]")) {
+      button.onclick = () => {
+        inspect(Number(button.dataset.token));
+        graph.scrollIntoView({block: "center"});
+      };
+    }
+    if (rows.length) inspect(0);
   }
 
   function showScreen(screen) {

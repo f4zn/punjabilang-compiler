@@ -16,6 +16,7 @@ from functools import cache
 
 from icg.selector import generate_intermediate
 from lexer.followpos_dfa import LexerDFA, build_followpos_dfa
+from lexer.regex_tree import classify_char
 from lexer.scanner import scan
 from parser.engine import count_parse_steps, parse_tokens
 from parser.selector import CachedParserBundle, build_and_select_parsers
@@ -43,7 +44,44 @@ def _lexer() -> LexerDFA:
 
 def tokenize_program(source: str) -> dict[str, Any]:
     """Scan by maximal munch independently of parser construction."""
-    return scan(source, _lexer())
+    dfa = _lexer()
+    result = scan(source, dfa)
+    graph = dfa.to_dict()
+    diagrams = {}
+    for token in result["tokens"]:
+        target = token["accepting_state"]
+        if str(target) not in diagrams:
+            diagrams[str(target)] = _token_graph(graph, target)
+        state = dfa.start_state
+        path = [state]
+        for character in token["lexeme"]:
+            state = dfa.transitions[state][classify_char(character)]
+            path.append(state)
+        token["path"] = path
+    result["diagrams"] = diagrams
+    return result
+
+
+def _token_graph(graph: dict[str, Any], target: int) -> dict[str, Any]:
+    """Reverse reachability keeps only paths to this accepting state."""
+    reachable = {target}
+    pending = [target]
+    while pending:
+        current = pending.pop()
+        for edge in graph["edges"]:
+            if edge["to"] == current and edge["from"] not in reachable:
+                reachable.add(edge["from"])
+                pending.append(edge["from"])
+    states = []
+    for row in graph["states"]:
+        if row["state"] in reachable:
+            states.append({"state": row["state"], "is_accepting": row["state"] == target,
+                           "accepts": row["accepts"]})
+    return {
+        "start_state": graph["start_state"],
+        "states": states,
+        "edges": [edge for edge in graph["edges"] if edge["to"] in reachable],
+    }
 
 
 def _get_cache() -> _StaticPipelineCache:
