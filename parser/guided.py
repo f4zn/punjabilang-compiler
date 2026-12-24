@@ -180,6 +180,36 @@ def recommendation(ranking):
     return {"name": name, "reason": reason, "steps": steps, "entries": entries}
 
 
+def _conflict_paths(auto, conflicts):
+    """Breadth-first search finds a shortest DFA path to each conflict."""
+    from collections import deque
+
+    outgoing = {}
+    for edge in auto["edges"]:
+        outgoing.setdefault(edge["from"], []).append(edge)
+    incoming = {"I0": None}
+    queue = deque(["I0"])
+    while queue:
+        for edge in outgoing.get(queue.popleft(), []):
+            if edge["to"] not in incoming:
+                incoming[edge["to"]] = edge
+                queue.append(edge["to"])
+
+    paths = {}
+    for conflict in conflicts:
+        target = conflict["state"]
+        if target in paths:
+            continue
+        state = target
+        edges = []
+        while state != "I0":
+            edge = incoming[state]
+            edges.append(edge)
+            state = edge["from"]
+        paths[target] = edges[::-1]
+    return paths
+
+
 def analyze_syntax(source):
     lexical = tokenize_program(source)
     if lexical["errors"]:
@@ -223,6 +253,8 @@ def analyze_syntax(source):
             parsers[name]["run"] = run
             if name == "CLR(1)":
                 errors = run["errors"]
+        else:
+            parsers[name]["conflict_paths"] = _conflict_paths(auto, parsers[name]["conflicts"])
 
     ranking = []
     for name, parser in parsers.items():

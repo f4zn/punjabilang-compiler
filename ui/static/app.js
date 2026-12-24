@@ -1693,17 +1693,36 @@
       work.className = "parser-work";
       tabs.className = "parser-tabs";
       tabs.setAttribute("aria-label", "Grammar and parsers");
-      const overview = document.createElement("section");
-      overview.className = "syntax-overview";
-      overview.append(grammar, comparison);
-      panel.append(overview, tabs, work);
-      for (const name of Object.keys(data.parsers)) {
+      const tools = document.createElement("div");
+      tools.className = "syntax-tools";
+      const selected = document.createElement("section");
+      selected.className = "parser-selection";
+      panel.append(tools, tabs, selected, work);
+      for (const [label, section] of [["Compare parsers", comparison], ["Active Grammar", grammar]]) {
+        const dialog = document.createElement("dialog");
+        dialog.setAttribute("aria-label", label);
+        dialog.innerHTML = '<form method="dialog"><button>Close ×</button></form>';
+        dialog.append(section);
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.onclick = () => dialog.showModal();
+        tools.append(button, dialog);
+      }
+      for (const [name, parser] of Object.entries(data.parsers)) {
         const tab = document.createElement("button");
-        tab.textContent = name === data.winner ? name + " ★" : name;
-        tab.onclick = event => {
+        const count = parser.conflict_count;
+        const passed = parser.run?.status === "passed";
+        const status = count ? count + (count === 1 ? " conflict" : " conflicts")
+          : !passed ? "Syntax error" : parser.automaton ? parser.automaton.state_count + " states" : "Accepted";
+        tab.innerHTML = `<b>${esc(name)}${name === data.winner ? ' <span aria-label="Recommended">★</span>' : ""}</b>
+          <small class="${passed ? "ok" : "failed"}">${passed ? "✓" : "×"} ${esc(status)}</small>`;
+        tab.onclick = () => {
           for (const other of tabs.children) other.setAttribute("aria-pressed", String(other === tab));
+          const reason = name === data.winner ? "Recommended · " + best.reason
+            : count ? (parser.automaton ? "Open DFA to inspect the conflicting actions." : "Conflicting table entries prevent parsing.")
+            : passed ? "Accepted without conflicts." : "The input contains a syntax error.";
+          selected.innerHTML = `<h2>${esc(name)} selected</h2><p>${esc(reason)}</p>`;
           renderParserSteps(work, name, data);
-          if (event.isTrusted) tabs.scrollIntoView({block:"start"});
         };
         tabs.append(tab);
       }
@@ -1807,7 +1826,27 @@
           selectedLrParser = table.name;
           selectedLrStateLabel = null;
           if (!table.run) {
-            content.append("Table conflicts prevented a run. There are no visited states to display.");
+            const picker = document.createElement("select");
+            picker.setAttribute("aria-label", "Conflict state");
+            for (const state of Object.keys(table.conflict_paths)) {
+              picker.add(new Option("DFA path to " + state, state));
+            }
+            const graph = document.createElement("div");
+            const message = document.createElement("div");
+            message.className = "inline-error-box";
+            content.append(picker, graph, message);
+            picker.onchange = () => {
+              const state = picker.value;
+              const edgeRows = table.conflict_paths[state];
+              const states = new Set(["I0", ...edgeRows.map(edge => edge.to)]);
+              const dot = buildLrDfaDot(table.automaton, states, state, true, {states, edgeRows});
+              const box = createDiagramBox("DFA path to " + state, dot, {height:420});
+              box.classList.add("item-dfa");
+              graph.replaceChildren(box);
+              message.textContent = table.conflicts.filter(c => c.state === state)
+                .map(c => c.reason).join("\n");
+            };
+            picker.onchange();
             return;
           }
           lrShowAll = false;
@@ -1829,13 +1868,13 @@
       }
       step("ACTION / GOTO", content => { content.innerHTML = actionTable(parser); });
     }
-    if (!run) {
+    if (!run && !parser.automaton) {
       const conflicts = document.createElement("div");
       conflicts.className = "inline-error-box";
       conflicts.textContent = parser.conflicts.map(c => c.reason).join("\n") +
         "\nConflicts prevent deterministic stack execution and tree generation.";
       work.append(conflicts);
-    } else {
+    } else if (run) {
       step("Stack", content => {
         content.innerHTML = renderTable(["stack","input","action"], run.steps, {scrollInside:true});
       });
