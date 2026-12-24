@@ -260,9 +260,18 @@ body[data-screen="editor"] .left-pane {
 }
 #welcome h1 { font-size:clamp(36px,6vw,80px); line-height:1.1; margin:12px 0; }
 #start-btn { margin-top:24px; min-height:64px; border-radius:40px; padding:0 32px; font-size:clamp(17px,3vw,22px); }
-#guide { margin:auto; width:min(92vw,780px); max-height:85vh; padding:0 24px 24px; background:var(--bg); color:var(--text); border:1px solid var(--lines); border-radius:14px; }
+#guide { margin:auto; width:94vw; max-height:90vh; padding:0; overflow:hidden; background:var(--bg); color:var(--text); border:1px solid var(--lines); border-radius:14px; }
+#guide[open] { display:flex; flex-direction:column; }
 #guide::backdrop { background:#0009; }
-#guide form { position:sticky; top:0; background:var(--bg); display:flex; align-items:center; justify-content:space-between; padding:16px 0; }
+#guide form { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 24px; border-bottom:1px solid var(--lines); }
+#guide-title { margin:0; font-size:clamp(16px,2vw,24px); }
+#guide form button { flex:none; }
+.guide-content { overflow:auto; padding:0 24px 24px; }
+.guide-content section, .lexical-layout section { min-width:0; }
+@media (min-width:1000px) {
+  .guide-content, .lexical-layout { display:grid; grid-template-columns: 2fr 3fr; gap:3vw; }
+  .token-inspector { position:sticky; top:0; align-self:start; }
+}
 #guide h3 { margin:24px 0 8px; }
 #guide li { margin:8px 0 8px 20px; }
 #guide pre { padding:16px; margin:12px 0; background:var(--panel); overflow:auto; }
@@ -274,8 +283,11 @@ body[data-screen="editor"] .left-pane {
 .trace-state:last-child { border:6px double; margin-right:auto; }
 .trace-edge { flex:none; position:relative; min-width:68px; text-align:center; padding:0 6px 5px; border-bottom:2px solid; transform:translateY(-50%); }
 .trace-edge::after { content:""; position:absolute; right:0; bottom:-6px; border:5px solid transparent; border-left:9px solid; border-right:0; }
-#lexical { overflow-wrap:anywhere; }
-#lexical .table-wrap { max-height:none; }
+#lexical { max-width:none; overflow-wrap:anywhere; padding: 12px 3vw 32px; }
+#lexical .table-wrap, #lexical .symbol-table-wrap { max-height:none; overflow-x:auto; margin-bottom:20px; }
+#lexical table { margin:0; }
+#token-select { width:100%; }
+#lexical [data-token] { max-width:30vw; height:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width:1099px) {
   body:not([data-screen="compiler"]) { grid-template-rows:10px auto minmax(0,1fr) 28px; }
   body:not([data-screen="compiler"]) .top-header,

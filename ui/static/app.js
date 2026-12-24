@@ -1657,12 +1657,25 @@
       Column: token.column,
     }));
     host.innerHTML = "<h1>Lexical Analyzer</h1>" + renderInlineErrors(result.errors)
-      + `<h2>Tokens (${rows.length})</h2>`
+      + `<div class="lexical-layout"><section><h2>Tokens (${rows.length})</h2>`
       + renderTable(["Lexeme", "Token Type", "Line", "Column"], rows)
-      + "<h2>Token DFA</h2><div id='token-graph'>No tokens to inspect.</div>"
-      + "<h2>Symbol table</h2>" + renderSymbolTable(result.symbol_table, 1);
+      + '</section><section class="token-inspector"><h2><label for="token-select">Token DFA</label></h2>'
+      + '<select id="token-select"></select><div id="token-graph">No tokens to inspect.</div>'
+      + "<h2>Symbol table</h2>" + renderSymbolTable(result.symbol_table, 1)
+      + "</section></div>";
     const graph = host.querySelector("#token-graph");
+    const picker = host.querySelector("#token-select");
+    picker.hidden = !rows.length;
+    result.tokens.forEach((token, index) => {
+      const label = `${index + 1}. ${token.lexeme} — Line ${token.line}, col ${token.column}`;
+      picker.add(new Option(label, String(index)));
+    });
+    picker.onchange = () => inspect(picker.selectedIndex);
+    const buttons = host.querySelectorAll("[data-token]");
     function inspect(index) {
+      picker.selectedIndex = index;
+      host.querySelector(".winner-row")?.classList.remove("winner-row");
+      buttons[index].closest("tr").classList.add("winner-row");
       const token = result.tokens[index];
       const characters = Array.from(token.lexeme);
       const trace = document.createElement("div");
@@ -1687,10 +1700,11 @@
       caption.textContent = `${token.lexeme} · Line ${token.line}, column ${token.column} · ${lookup}`;
       graph.replaceChildren(caption, trace);
     }
-    for (const button of host.querySelectorAll("[data-token]")) {
+    for (const button of buttons) {
       button.onclick = () => {
         inspect(Number(button.dataset.token));
-        graph.scrollIntoView({block: "center"});
+        picker.scrollIntoView({block: "nearest"});
+        graph.scrollIntoView({block: "nearest"});
       };
     }
     if (rows.length) inspect(0);

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=8" />
+  <link rel="stylesheet" href="/static/style.css?v=9" />
 </head>
 <body data-screen="welcome">
   <div class="top-strip" aria-hidden="true"></div>
@@ -37,7 +37,12 @@
       <button class="btn-primary" id="start-btn">Chalo Shuru Kariye! →</button>
     </main>
     <dialog id="guide" aria-labelledby="guide-title">
-      <form method="dialog"><h2 id="guide-title">PunjabiLang quick guide</h2><button autofocus>Close ×</button></form>
+      <form method="dialog">
+        <h2 id="guide-title">PunjabiLang quick guide</h2>
+        <button class="btn-primary" autofocus>Close ×</button>
+      </form>
+      <div class="guide-content">
+      <section>
       <h3>Your first program</h3>
       <p>Begin with shuru and finish with mukao. End declarations, updates, print and break statements with a semicolon.</p>
       <pre>shuru
@@ -56,6 +61,8 @@ mukao</pre>
         <tr><th>Operators</th><td>= + - * / % == != &lt; &gt; &lt;= &gt;= &amp;&amp; || !</td></tr>
         <tr><th>Delimiters</th><td>( ) { } ;</td></tr>
       </table>
+      </section>
+      <section>
       <h3>Names and values</h3>
       <p>Declare a variable before use. Names are case-sensitive. Start with an ASCII letter or underscore, then use letters, digits or underscores. Keywords are reserved.</p>
       <pre>rakh ginti count = 3;
@@ -85,6 +92,8 @@ badal count = count + 1; // update</pre>
         <li><code>== !=</code> test equality or inequality for matching types or two numbers. A single <code>=</code> assigns a value.</li>
         <li><code>&amp;&amp;</code> requires both conditions to hold. <code>||</code> requires at least one.</li>
       </ul>
+      </section>
+      </div>
     </dialog>
     <main id="lexical"></main>
     <aside class="left-pane" aria-label="Code editor and output">
@@ -137,6 +146,6 @@ badal count = count + 1; // update</pre>
   </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>
