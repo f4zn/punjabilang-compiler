@@ -1,6 +1,6 @@
 """Maximal-munch DFA path checks for the guided lexical screen."""
 
-from ui.server import RunRequest, tokenize
+from ui.server import RunRequest, syntax, tokenize
 
 
 def test_token_diagrams_after_lexical_errors():
@@ -17,3 +17,26 @@ def test_token_diagrams_after_lexical_errors():
         assert len(path) == len(token["lexeme"]) + 1
         edges = {(edge["from"], edge["to"]) for edge in graph["edges"]}
         assert set(zip(path, path[1:])) <= edges
+
+
+def test_program_grammar_and_independent_tables():
+    result = syntax(RunRequest(code="shuru rakh ginti x = 2 + 3; mukao"))
+    grammar = result["grammar"]
+    assert "Loop" not in grammar["non_terminals"]
+    assert "+" in grammar["terminals"] and "*" not in grammar["terminals"]
+    assert len(result["parsers"]) == 5
+    assert result["parsers"][result["winner"]]["run"]["status"] == "passed"
+    for parser in result["parsers"].values():
+        if parser["conflicts"]:
+            assert "run" not in parser
+        else:
+            assert parser["run"]["parse_tree"]["symbol"] == "Program"
+            assert parser["run"]["steps"][-1]["action"] == "accept"
+
+
+def test_syntax_errors_prevent_tree_selection():
+    for code, expected in [("", "shuru"), ("shuru dass 1 mukao", ";"), ("shuru", "mukao")]:
+        result = syntax(RunRequest(code=code))
+        assert result["winner"] is None
+        assert len(result["errors"]) == 1
+        assert expected in result["errors"][0]["message"]

@@ -91,13 +91,13 @@ def _lr_table_size(table: LRParserTable) -> int:
     return action_entries + goto_entries
 
 
-def build_and_select_parsers(grammar: Grammar | None = None) -> CachedParserBundle:
+def build_and_select_parsers(grammar: Grammar | None = None, *, cache_result: bool = True) -> CachedParserBundle:
     """Build all five parsers from the original grammar and cache by grammar hash."""
     if grammar is None:
         grammar = build_punjabilang_grammar()
 
     ghash = grammar.grammar_hash()
-    if ghash in _PARSER_CACHE:
+    if cache_result and ghash in _PARSER_CACHE:
         return _PARSER_CACHE[ghash]
 
     first_follow = compute_first_follow(grammar)
@@ -242,5 +242,6 @@ def build_and_select_parsers(grammar: Grammar | None = None) -> CachedParserBund
         selection_reason=selection_reason,
         comparison=comparison,
     )
-    _PARSER_CACHE[ghash] = bundle
+    if cache_result:
+        _PARSER_CACHE[ghash] = bundle
     return bundle

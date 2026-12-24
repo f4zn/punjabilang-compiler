@@ -88,6 +88,7 @@ class LR1Automaton:
     states: list[frozenset[LR1Item]]
     transitions: dict[int, dict[str, int]]
     kind: str  # "CLR(1)" or "LALR(1)"
+    merged_from: dict[int, int] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         state_rows = []
@@ -106,6 +107,7 @@ class LR1Automaton:
                 edges.append({"from": f"I{sid}", "to": f"I{dst}", "symbol": sym})
         return {
             "kind": self.kind,
+            "merged_from": self.merged_from,
             "state_count": len(self.states),
             "start_state": "I0",
             "states": state_rows,
@@ -284,4 +286,5 @@ def merge_clr1_to_lalr1(clr1: LR1Automaton) -> LR1Automaton:
         states=[frozenset(s) for s in merged_sets],
         transitions=transitions,
         kind="LALR(1)",
+        merged_from=old_to_new,
     )

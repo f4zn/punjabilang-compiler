@@ -20,6 +20,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from core.tokens import KEYWORDS
+from parser.guided import analyze_syntax
 from pipeline import get_static_artifacts, run_program, tokenize_program
 
 EXAMPLES_DIR = ROOT_DIR / "examples"
@@ -157,6 +158,11 @@ def keywords() -> dict[str, Any]:
 @app.post("/api/tokenize")
 def tokenize(req: RunRequest) -> dict[str, Any]:
     return _format_ui_floats(tokenize_program(req.code))
+
+
+@app.post("/api/syntax")
+def syntax(req: RunRequest) -> dict[str, Any]:
+    return _format_ui_floats(analyze_syntax(req.code))
 
 
 @app.get("/api/static")

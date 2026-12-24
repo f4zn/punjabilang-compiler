@@ -287,7 +287,7 @@
       const h = bb.height || parseFloat(svgEl.getAttribute("height")) || 300;
       const pad = 24;
       const s = Math.min((vw - pad) / Math.max(w, 1), (vh - pad) / Math.max(h, 1), 1.2);
-      scale = Math.max(1, Math.min(2.5, s));
+      scale = Math.max(0.05, Math.min(2.5, s));
       tx = (vw - w * scale) / 2;
       ty = (vh - h * scale) / 2;
       applyTransform();
@@ -298,7 +298,7 @@
       const vh = viewport.clientHeight || 360;
       const cx = vw / 2;
       const cy = vh / 2;
-      const newScale = Math.max(0.15, Math.min(4, scale * factor));
+      const newScale = Math.max(0.05, Math.min(4, scale * factor));
       const ratio = newScale / scale;
       tx = cx - (cx - tx) * ratio;
       ty = cy - (cy - ty) * ratio;
@@ -1028,7 +1028,8 @@
   /* ---------- Phase 3: Parser ---------- */
   function renderLrSection(container, p, p4) {
     container.innerHTML = "";
-    const parserNames = ["SLR(1)", "LALR(1)", "CLR(1)", "LR(0)"];
+    if (p.guided) selectedLrParser = p.winner;
+    const parserNames = p.guided ? [p.winner] : ["SLR(1)", "LALR(1)", "CLR(1)", "LR(0)"];
     if (!selectedLrParser || !p.parsers[selectedLrParser]) {
       selectedLrParser = p.winner;
     }
@@ -1067,6 +1068,7 @@
     }
 
     const selectEl = document.createElement("select");
+    selectEl.hidden = Boolean(p.guided);
     selectEl.setAttribute("aria-label", "Select LR parser automaton");
     for (const name of parserNames) {
       const opt = document.createElement("option");
@@ -1082,7 +1084,7 @@
     });
 
     const heading = document.createElement("h3");
-    let lrUsedOnly = !lrShowAll;
+    let lrUsedOnly = !lrShowAll && Boolean(visitedSet.size);
     const usedStateCount = lrUsedOnly && traceStates.size ? traceStates.size : auto.state_count;
     heading.textContent = `${selectedLrParser} parser. Showing ${usedStateCount} of ${auto.state_count} states`;
     container.appendChild(heading);
@@ -1136,7 +1138,8 @@
     lrSwitch.innerHTML =
       `<option value="used">Used by your code</option>` +
       `<option value="all">All ${auto.state_count} states</option>`;
-    lrSwitch.value = lrShowAll ? "all" : "used";
+    lrSwitch.value = lrUsedOnly ? "used" : "all";
+    lrSwitch.disabled = !canFilterVisited;
     lrSwitch.addEventListener("change", () => {
       lrShowAll = lrSwitch.value === "all";
       lrUsedOnly = !lrShowAll;
@@ -1635,18 +1638,149 @@
       renderLexicalScreen(host, result);
       const parse = document.createElement("button");
       parse.className = "btn-primary";
-      parse.textContent = "Chalo Parse Kariye! →";
+      parse.textContent = "Parse Kariye! →";
       parse.disabled = result.errors.length > 0;
-      parse.onclick = () => {
-        showScreen("compiler");
-        runCode();
-      };
+      parse.onclick = () => startSyntax(source);
       host.querySelector(".token-inspector").append(parse);
     } catch (error) {
       document.getElementById("status-left").textContent = error.message;
     } finally {
       elRunBtn.disabled = false;
     }
+  }
+
+  async function startSyntax(source) {
+    showScreen("syntax");
+    const host = document.getElementById("syntax");
+    host.innerHTML = '<button class="back-lexical">← Tokens</button><h1>Syntax Analyzer</h1><div>Building parsers…</div>';
+    host.querySelector("button").onclick = () => showScreen("lexical");
+    const panel = host.lastElementChild;
+    try {
+      const response = await fetch("/api/syntax", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({code: source}),
+      });
+      if (!response.ok) throw new Error("Could not build parsers. Return to Tokens and retry.");
+      const data = await response.json();
+      if (!panel.isConnected) return;
+      panel.innerHTML = renderInlineErrors(data.errors);
+      if (!data.parsers) return;
+      const grammar = addDetail(panel, "Grammar for this program", true, content => {
+        content.innerHTML = "<pre>" + esc(renderGrammarGroupedText(data.grammar)) + "</pre>";
+      });
+      grammar.open = true;
+      const rows = Object.entries(data.parsers).map(([name, parser]) => ({
+        Parser: name, States: parser.automaton?.state_count ?? "—", Entries: parser.entries,
+        Conflicts: parser.conflict_count, Steps: parser.run?.steps.length ?? "—",
+        Result: name === data.winner ? "Recommended" : parser.run?.status ?? "Conflict",
+        _rowClass: name === data.winner ? "winner-row" : "",
+      }));
+      const comparison = document.createElement("section");
+      comparison.innerHTML = renderTable(["Parser","States","Entries","Conflicts","Steps","Result"], rows);
+      if (data.winner) {
+        comparison.innerHTML += `<p><strong>${esc(data.winner)}</strong> accepted the input with the fewest steps. Ties favor fewer table entries, then simpler lookahead.</p>`;
+      }
+      const tabs = document.createElement("nav");
+      const work = document.createElement("section");
+      panel.append(comparison, tabs, work);
+      for (const name of Object.keys(data.parsers)) {
+        const tab = document.createElement("button");
+        tab.textContent = name;
+        tab.onclick = () => {
+          for (const other of tabs.children) other.setAttribute("aria-pressed", String(other === tab));
+          renderParserSteps(work, name, data);
+        };
+        tabs.append(tab);
+        if (name === (data.winner || "LL(1)")) tab.click();
+      }
+    } catch (error) {
+      panel.textContent = error.message;
+    }
+  }
+
+  function actionTable(parser) {
+    const rows = parser.automaton.states.map(({label}) => ({
+      State: label, ...parser.action[label], ...parser.goto[label],
+    }));
+    return renderTable(["State", ...parser.terminals, ...parser.non_terminals], rows, {scrollInside:true});
+  }
+
+  function renderParserSteps(work, name, data) {
+    work.replaceChildren();
+    const parser = data.parsers[name];
+    const run = parser.run;
+    let number = 0;
+    function step(title, build) {
+      return addDetail(work, ++number + ". " + title, false, build);
+    }
+    function textStep(title, value) {
+      step(title, content => {
+        content.innerHTML = "<pre>" + esc(value) + "</pre>";
+      });
+    }
+    function setsStep(sets) {
+      step("FIRST and FOLLOW", content => {
+        content.innerHTML = renderTable(["non_terminal","first","follow"], sets.table);
+      });
+    }
+    textStep("Ambiguity check", data.ambiguity);
+    if (name === "LL(1)") {
+      textStep("Remove left recursion", renderGrammarGroupedText(data.ll.step_2_left_recursion_removed));
+      textStep("Left factoring", renderGrammarGroupedText(data.ll.step_3_left_factored));
+      setsStep(parser.sets);
+      step("LL(1) predictive table", content => {
+        const rows = parser.non_terminals.map(nt => ({Symbol:nt, ...parser.table[nt]}));
+        content.innerHTML = renderTable(["Symbol", ...parser.terminals], rows, {scrollInside:true});
+      });
+    } else {
+      if (name === "SLR(1)") setsStep(data.sets);
+      textStep("Augmented grammar", data.augmented.map((rule,i) => i + ". " + rule).join("\n"));
+      const canonical = name === "LALR(1)" ? data.parsers["CLR(1)"] : parser;
+      textStep("Initial closure I₀", canonical.automaton.states[0].items.join("\n"));
+      function dfaStep(table) {
+        step(table.name + " DFA · GOTO and CLOSURE", content => {
+          selectedLrParser = table.name;
+          selectedLrStateLabel = null;
+          lrShowAll = true;
+          renderLrSection(content, {guided:true, winner:table.name, parsers:data.parsers}, table.run);
+        });
+      }
+      dfaStep(canonical);
+      step("Completed items", content => {
+        content.innerHTML = renderTable(["State","Item"], canonical.completed, {scrollInside:true});
+      });
+      if (name === "LALR(1)") {
+        step("CLR(1) table", content => { content.innerHTML = actionTable(canonical); });
+        step("Merge identical LR(0) cores", content => {
+          content.innerHTML = renderTable(["CLR","LALR","Items"], parser.merges, {scrollInside:true});
+        });
+        dfaStep(parser);
+      }
+      step(name + " ACTION and GOTO", content => { content.innerHTML = actionTable(parser); });
+    }
+    if (!run) {
+      const conflicts = document.createElement("div");
+      conflicts.className = "inline-error-box";
+      conflicts.textContent = parser.conflicts.map(c => c.reason).join("\n") +
+        "\nConflicts prevent deterministic stack execution and tree generation.";
+      work.append(conflicts);
+    } else {
+      step("Stack · Input · Action", content => {
+        content.innerHTML = renderTable(["stack","input","action"], run.steps, {scrollInside:true});
+      });
+    }
+    const generate = document.createElement("button");
+    generate.className = "btn-primary";
+    generate.textContent = "Generate Parse Tree";
+    generate.disabled = run?.status !== "passed";
+    const tree = document.createElement("section");
+    generate.onclick = () => {
+      const title = document.createElement("h2");
+      title.textContent = name + " · Parse tree";
+      tree.replaceChildren(title, createDiagramBox(name, buildParseTreeDot(run.parse_tree), {height:560}));
+      tree.scrollIntoView({block:"start"});
+    };
+    work.append(generate, tree);
   }
 
   function renderLexicalScreen(host, result) {
@@ -1715,7 +1849,7 @@
     document.querySelector(".app-shell").scrollTop = 0;
     document.getElementById("status-left").textContent = {
       welcome: "Jee Aayan Nu!", editor: "Source editor", lexical: "Lexical Analyzer",
-      compiler: "Parsing…",
+      compiler: "Parsing…", syntax: "Syntax Analyzer",
     }[screen];
     document.getElementById("status-right").textContent = "";
     elEditor.readOnly = screen === "compiler";

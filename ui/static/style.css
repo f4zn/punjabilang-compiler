@@ -233,6 +233,8 @@ table.data-table tr.winner-row td { background:var(--tint); }
 .choice-note { margin:16px 0; font-family:var(--font-text); font-size:16px; color:var(--muted); }
 
 /* Guided screens reuse the editor theme and controls. */
+body:not([data-screen="syntax"]) #syntax,
+body[data-screen="syntax"] .left-pane,
 body:not([data-screen="welcome"]) #welcome,
 body:not([data-screen="lexical"]) #lexical,
 body:not([data-screen="compiler"]) .right-pane,
@@ -375,4 +377,21 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 }
 [data-theme="light"] .trace-state { background:white; color:var(--text); }
 [data-theme="light"] .trace-state:last-child { color:var(--maroon); background:var(--tint); }
+
+
+#syntax { padding:16px 3vw 48px; }
+#syntax h1, #syntax h2, #syntax strong { color:var(--accent); }
+#syntax .back-lexical { float:right; margin-top:12px; }
+#syntax pre, #syntax .inline-error-box { white-space:pre-wrap; overflow-wrap:anywhere; }
+#syntax .table-wrap { overflow:auto; }
+#syntax table { width:max-content; min-width:100%; }
+#syntax table th { position:sticky; top:0; background:var(--maroon); color:white; }
+#syntax .details-content td { white-space:pre; }
+#syntax nav { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; }
+#syntax nav button { flex:1; }
+#syntax button[aria-pressed="true"] { background:var(--maroon); color:white; }
+#syntax .btn-primary { margin:18px 0; }
+#syntax .details-content pre { margin:0; }
+#syntax .phase-details[open] summary { background:var(--tint); color:var(--accent); }
+#syntax summary { padding-inline:10px; }
 

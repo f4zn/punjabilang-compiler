@@ -1,0 +1,154 @@
+"""Terminal filtering, reachable productions and table-driven LL and LR parsing."""
+
+from dataclasses import replace
+
+from grammar.first_follow import compute_first_follow
+from grammar.grammar import Grammar, build_punjabilang_grammar
+from grammar.ll1_transform import build_ll1_display_steps
+from parser.engine import parse_tokens
+from parser.selector import LOOKAHEAD_SIMPLICITY, build_and_select_parsers
+from pipeline import tokenize_program
+
+
+def program_grammar(tokens):
+    """Keep relevant alternatives and required syntax, even when punctuation is missing."""
+    grammar = build_punjabilang_grammar()
+    stream = [token["token_type"] for token in tokens]
+    seen = set(stream)
+    starts = {"Decl": "rakh", "Assign": "badal", "If": "vekh",
+              "Loop": "dohra", "Print": "dass", "Break": "ruk"}
+    types = {p.rhs[0] for p in grammar.productions_for("Type")}
+    literals = {"id", "int", "float", "string", "sach", "jhoot"}
+    pairs = list(zip(stream, stream[1:]))
+    operands = {b for a, b in pairs if b in literals and a not in types | {"badal"}}
+    endings = literals | {")"}
+    binary_minus = any(a in endings and b == "-" for a, b in pairs)
+    unary_minus = any(a not in endings and b == "-" for a, b in pairs)
+    groups = any(b == "(" and a not in {"vekh", "dohra"} for a, b in pairs)
+    blocks = any(b == "{" and a not in {")", "warna"} for a, b in pairs)
+
+    def relevant(rule):
+        lhs, rhs = rule.lhs, rule.rhs
+        if lhs == "StmtList" and rhs:
+            return blocks or bool(seen.intersection(starts.values()))
+        if lhs == "Stmt":
+            return blocks if rhs[0] == "Block" else starts[rhs[0]] in seen
+        if lhs == "Type":
+            return rhs[0] in seen or not seen.intersection(types)
+        if lhs == "Else" and rhs:
+            return ("warna", "vekh" if rhs[1] == "If" else "{") in pairs
+        if lhs == "Primary":
+            if rhs[0] == "(":
+                return groups
+            return rhs[0] in operands or not operands
+        if lhs == "Unary" and len(rhs) == 2:
+            if rhs[0] == "-":
+                return unary_minus
+            return rhs[0] in seen
+        if rhs and lhs == rhs[0]:
+            if rhs[1] == "-":
+                return binary_minus
+            return rhs[1] in seen
+        return True
+
+    rules = [p for p in grammar.productions if relevant(p)]
+    reachable = {grammar.start_symbol}
+    pending = [grammar.start_symbol]
+    while pending:
+        name = pending.pop()
+        for rule in rules:
+            if rule.lhs == name:
+                for symbol in rule.rhs:
+                    if symbol in grammar.non_terminal_set and symbol not in reachable:
+                        reachable.add(symbol)
+                        pending.append(symbol)
+    return Grammar(grammar.start_symbol, [(p.lhs, p.rhs) for p in rules if p.lhs in reachable])
+
+
+def predictive_parse(grammar, table, tokens):
+    """Expand the stack top from M[nonterminal, lookahead] and retain its children."""
+    productions = {p.format_rule(): p for p in grammar.productions}
+    root = {"symbol": grammar.start_symbol}
+    stack = [{"symbol": "$"}, root]
+    stream = tokens + [{"token_type": "$", "lexeme": "$"}]
+    steps = []
+    pos = 0
+    while stack:
+        token = stream[pos]
+        lookahead = token["token_type"]
+        step = {"stack": " ".join(node["symbol"] for node in stack),
+                "input": " ".join(t["lexeme"] for t in stream[pos:])}
+        steps.append(step)
+        node = stack.pop()
+        symbol = node["symbol"]
+        if symbol == lookahead:
+            if symbol == "$":
+                step["action"] = "accept"
+                return {"steps": steps, "parse_tree": root, "status": "passed"}
+            node.update(token, is_terminal=True, children=[])
+            step["action"] = f"match {symbol}"
+            pos += 1
+            continue
+        entries = table.get(symbol, {}).get(lookahead)
+        if not entries:
+            step["action"] = f"error at {lookahead}"
+            return {"steps": steps, "status": "failed"}
+        rule = productions[entries[0]]
+        step["action"] = rule.format_rule()
+        children = [{"symbol": s} for s in rule.rhs]
+        node.update(children=children, is_terminal=False, lexeme=None,
+                    line=token.get("line"), column=token.get("column"))
+        stack.extend(reversed(children))
+
+
+def analyze_syntax(source):
+    lexical = tokenize_program(source)
+    if lexical["errors"]:
+        return {"errors": lexical["errors"]}
+    tokens = lexical["tokens"]
+    grammar = program_grammar(tokens)
+    bundle = build_and_select_parsers(grammar, cache_result=False)
+    transformed = build_ll1_display_steps(grammar)["left_factored"]
+    ll = bundle.ll1_display["final_ll1_table"]
+    parsers = {"LL(1)": dict(ll, sets=compute_first_follow(transformed))}
+    if ll["is_conflict_free"]:
+        parsers["LL(1)"]["run"] = predictive_parse(transformed, ll["table"], tokens)
+    errors = []
+    for name in ("LR(0)", "SLR(1)", "CLR(1)", "LALR(1)"):
+        table = bundle.lr_tables[name]
+        parsers[name] = table.to_dict()
+        auto = parsers[name]["automaton"]
+        parsers[name]["completed"] = [
+            {"State": state["label"], "Item": item}
+            for state in auto["states"] for item in state["items"]
+            if item.split(",")[0].endswith("•")
+        ]
+        if name == "LALR(1)":
+            groups = {}
+            for old, new in auto["merged_from"].items():
+                groups.setdefault(new, []).append(f"I{old}")
+            parsers[name]["merges"] = [
+                {"CLR": ", ".join(states), "LALR": f"I{new}",
+                 "Items": " | ".join(auto["states"][new]["items"])}
+                for new, states in groups.items()
+            ]
+        if table.is_conflict_free:
+            run = parse_tokens(tokens, source, replace(bundle, winner_name=name))
+            parsers[name]["run"] = run
+            if name == "CLR(1)":
+                errors = run["errors"]
+
+    ranking = []
+    for name, parser in parsers.items():
+        run = parser.get("run", {})
+        keys = ("table",) if name == "LL(1)" else ("action", "goto")
+        size = sum(len(row) for key in keys for row in parser[key].values())
+        parser["entries"] = size
+        if run.get("status") == "passed":
+            ranking.append((len(run["steps"]), size, LOOKAHEAD_SIMPLICITY[name], name))
+    winner = min(ranking)[-1] if ranking else None
+    ambiguity = (f"The {bundle.winner_name} table has zero conflicts on this grammar. "
+                 "Each accepted input has a unique parse tree.")
+    return {"grammar": grammar.to_dict(), "sets": bundle.first_follow, "ambiguity": ambiguity,
+            "augmented": [p.format_rule() for p in grammar.augmented_productions()],
+            "ll": bundle.ll1_display, "parsers": parsers, "winner": winner, "errors": errors}
