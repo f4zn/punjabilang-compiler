@@ -316,6 +316,48 @@ body[data-screen="editor"] .left-pane {
 [data-theme="light"] .top-header button:not(.btn-primary):hover { background:var(--tint); }
 body[data-screen="welcome"] { grid-template-rows:10px 0 minmax(0,1fr) 0; }
 body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
+
+/* Keep the current phase visible while the results scroll underneath. */
+#phase-progress { display:none; }
+body:is([data-screen="editor"],[data-screen="lexical"],[data-screen="syntax"]) {
+  grid-template-rows:10px auto 40px minmax(0,1fr) 28px;
+}
+body:not([data-screen="welcome"],[data-screen="compiler"]) #phase-progress {
+  display:flex; grid-row:3; align-items:center; justify-content:center;
+  border-bottom:1px solid var(--lines); gap:12px; min-width:0;
+  font-size:13px; color:var(--muted); background:var(--bg);
+}
+body:not([data-screen="welcome"],[data-screen="compiler"]) .app-shell { grid-row:4; }
+body:not([data-screen="welcome"],[data-screen="compiler"]) .status-bar { grid-row:5; }
+#phase-progress span { padding-right:14px; border-right:1px solid var(--lines); }
+#phase-progress button {
+  padding:0; gap:7px; height:32px; min-height:0; font:inherit;
+  border:0; background:transparent; opacity:1; color:inherit; cursor:default;
+}
+#phase-progress button::before {
+  content:""; width:10px; height:10px; border:1px solid currentColor; border-radius:50%;
+}
+#phase-progress button:not(:last-child)::after {
+  content:""; width:clamp(12px,3vw,48px); height:1px; background:var(--lines); margin-left:5px;
+}
+#phase-progress button[aria-current], #phase-progress button:enabled { color:var(--accent); }
+#phase-progress button[aria-current] { font-weight:700; }
+#phase-progress button[aria-current]::before { background:currentColor; }
+#phase-progress button:enabled { cursor:pointer; }
+#phase-progress button:enabled::before { content:"✓"; border:0; font:bold 15px/10px sans-serif; }
+#phase-progress button:enabled:hover { text-decoration:underline; }
+@media (max-width:850px) {
+  body:not([data-screen="welcome"],[data-screen="compiler"]) #phase-progress { gap:6px; font-size:12px; }
+  #phase-progress button:not(:last-child)::after { width:8px; margin:0; }
+}
+@media (max-width:690px) {
+  #phase-progress button:disabled:not([aria-current]) { font-size:0; gap:3px; }
+  #phase-progress span { padding-right:6px; }
+}
+@media (max-width:440px) {
+  #phase-progress button:enabled { font-size:0; width:24px; }
+  #phase-progress button:not(:last-child)::after { display:none; }
+}
 [data-theme="light"] [data-screen="welcome"] .app-shell {
   background:var(--bg);
 }

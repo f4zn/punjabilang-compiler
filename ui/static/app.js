@@ -1914,13 +1914,13 @@
     const previous = [...host.childNodes];
     host.innerHTML = '<button class="back-lexical">← Syntax</button><h1>Semantic Analyzer</h1><section>Checking…</section>';
     const panel = host.lastElementChild;
-    showScreen("syntax");
-    document.getElementById("status-left").textContent = "Semantic Analyzer";
-    host.querySelector("button").onclick = () => {
+    const backToSyntax = () => {
       host.replaceChildren(...previous);
       showScreen("syntax");
       tree.scrollIntoView({block:"start"});
     };
+    showScreen("semantic", backToSyntax);
+    host.querySelector("button").onclick = backToSyntax;
     try {
       const response = await fetch("/api/semantic", {
         method:"POST", headers:{"Content-Type":"application/json"},
@@ -2025,12 +2025,29 @@
     if (rows.length) inspect(0);
   }
 
-  function showScreen(screen) {
-    document.body.dataset.screen = screen;
+  function updateProgress(screen, backToSyntax) {
+    const nav = document.getElementById("phase-progress");
+    const steps = nav.querySelectorAll("button");
+    const current = {editor:0, lexical:0, syntax:1, semantic:2}[screen];
+    if (current === undefined) return;
+    const revisit = [() => showScreen("lexical"), backToSyntax];
+    nav.firstElementChild.textContent = `Phase ${current + 1} of ${steps.length}`;
+    steps.forEach((button, index) => {
+      button.disabled = index >= current;
+      button.onclick = index < current ? revisit[index] : null;
+      if (index === current) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  function showScreen(screen, backToSyntax) {
+    // Semantic results share the syntax panel so Back can restore its tree.
+    document.body.dataset.screen = screen === "semantic" ? "syntax" : screen;
+    updateProgress(screen, backToSyntax);
     document.querySelector(".app-shell").scrollTop = 0;
     document.getElementById("status-left").textContent = {
       welcome: "Jee Aayan Nu!", editor: "Source editor", lexical: "Lexical Analyzer",
-      compiler: "Parsing…", syntax: "Syntax Analyzer",
+      compiler: "Parsing…", syntax: "Syntax Analyzer", semantic: "Semantic Analyzer",
     }[screen];
     document.getElementById("status-right").textContent = "";
     elEditor.readOnly = screen === "compiler";

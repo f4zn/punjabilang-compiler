@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PunjabiLang</title>
   <link rel="icon" type="image/svg+xml" href="/static/sarson-flower.svg" />
-  <link rel="stylesheet" href="/static/style.css?v=19" />
+  <link rel="stylesheet" href="/static/style.css?v=20" />
 </head>
 <body data-screen="welcome">
   <div class="top-strip" aria-hidden="true"></div>
@@ -29,6 +29,15 @@
       <button id="run-btn" type="button" class="btn-primary" disabled>Tokenize →</button>
     </div>
   </header>
+  <nav id="phase-progress" aria-label="Compilation progress">
+    <span aria-live="polite"></span>
+    <button disabled>Lexical</button>
+    <button disabled>Syntax</button>
+    <button disabled>Semantic</button>
+    <button disabled title="Intermediate Code Generation">ICG</button>
+    <button disabled>Optimization</button>
+    <button disabled>Target Code</button>
+  </nav>
   <div class="app-shell">
     <main id="welcome">
       <div class="splash-logo">
@@ -140,6 +149,6 @@ mukao</pre>
   </footer>
 
   <script src="/static/vendor/viz-standalone.js"></script>
-  <script src="/static/app.js?v=19"></script>
+  <script src="/static/app.js?v=20"></script>
 </body>
 </html>
