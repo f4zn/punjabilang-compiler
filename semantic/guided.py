@@ -4,7 +4,7 @@ from copy import deepcopy
 
 from core.ast_nodes import ParseTreeNode
 from parser.engine import build_ast_from_parse_tree
-from runtime.interpreter import interpret_ast
+from semantic.constants import propagate
 from semantic.analyzer import analyze_ast
 from semantic.sdd import _semantic_rules
 
@@ -122,22 +122,10 @@ def analyze_selected(source, name, run):
     tree = deepcopy(run["parse_tree"])
     ast = build_ast_from_parse_tree(_lower_copy(tree)).to_dict()
     result = analyze_ast(ast, source, run.get("symbol_table"))
-    types, values, rules = {}, {}, {}
+    types, rules = {}, {}
     _index_types(result["annotated_ast"], types)
-    note = "Values show the last evaluation of each expression. Unreached statements have no value."
-    if result["errors"]:
-        note = "Fix the semantic errors to calculate values."
-    else:
-        try:
-            preview = interpret_ast(result["annotated_ast"], source, result["symbol_table"], trace=values)
-            if preview["errors"]:
-                note = "Partial values. " + preview["errors"][0]["message"]
-            final = {(r["Scope"], r["Symbol"]): r["Value"] for r in preview["symbol_table"]["rows"]}
-            for row in result["symbol_table"]["rows"]:
-                row["Value"] = final[row["Scope"], row["Symbol"]]
-        except OverflowError:
-            values.clear()
-            note = "A value exceeded the preview limit."
+    values = propagate(result["annotated_ast"], result["symbol_table"]["rows"])
+    note = "Runtime-dependent means the compiler cannot determine the value without running the program."
     _annotate(tree, types, values, rules)
     return {"parser": name, "rules": rules, "tree": tree, "note": note,
             **{key: result[key] for key in ("checklist", "errors", "warnings", "symbol_table", "status")}}

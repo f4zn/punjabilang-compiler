@@ -19,7 +19,7 @@ def walk(node):
     "shuru rakh ginti hissa = 7; vekh (jhoot) { } warna vekh (sach) { rakh ginti hissa = 2; } warna { } mukao",
 ])
 def test_selected_tree(source):
-    expected = "57.5" if "chai" in source else "7"
+    expected = "Runtime-dependent" if "dohra" in source else "57.5" if "chai" in source else "7"
     parsers = program_parsers(source)["parsers"]
     assert parsers["LL(1)"]["run"]["status"] == "passed"
     for name, parser in parsers.items():
@@ -41,3 +41,20 @@ def test_selected_tree(source):
 def test_semantic_errors():
     result = semantic(SemanticRequest(code='shuru rakh ginti x = "a"; ruk; dass y; mukao', parser="LL(1)"))
     assert len(result["errors"]) == 3
+
+
+@pytest.mark.parametrize("code, expected", [
+    ('rakh lafz x = "chai" + " naan";', "chai naan"),
+    ("rakh ashari x = 25.0 * 1.8 + 32;", "77.0"),
+    ("rakh faisla x = !(3 < 2) && sach;", "sach"),
+    ("rakh ginti n = 0; rakh ashari x = 4 / n;", "Runtime-dependent"),
+    ("rakh ginti x = 2; dohra (jhoot) { badal x = 3; }", "2"),
+    ("rakh ginti x = 4; { rakh ginti x = x + 1; }", "4"),
+])
+def test_static_values(code, expected):
+    result = semantic(SemanticRequest(code=f"shuru {code} dass x; mukao", parser="LL(1)"))
+    assert not result["errors"]
+    rows = result["symbol_table"]["rows"]
+    assert next(r for r in rows if r["Symbol"] == "x")["Value"] == expected
+    assert any(n["symbol"] == "Print" and n["attributes"]["value"] == expected
+               for n in walk(result["tree"]))

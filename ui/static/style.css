@@ -384,25 +384,42 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 
 
 /* Diagnostics and guided parser working */
-#lexical .lexical-errors {
-  background:var(--fail-bg);
-  color:var(--failed);
-  border:1px solid var(--failed);
-  border-radius:12px;
-  padding:12px 20px;
-  margin:16px 0;
+#lexical .compact th { height:38px; }
+#lexical .compact [data-token] {
+  min-height:0; padding:0; border:0; background:transparent;
+  color:inherit; font:inherit; line-height:inherit;
 }
-#lexical .lexical-errors h2 { color:inherit; }
-.lexical-errors article {
-  display:grid;
-  grid-template-columns: 21ch 1fr 1fr;
-  align-items:center;
-  gap:12px;
-  border-top:1px solid color-mix(in srgb, var(--failed) 25%, transparent);
-  padding:12px 0;
+#lexical .compact [data-token]:hover { text-decoration:underline; }
+#lexical .compact .winner-row [data-token] { background:transparent; color:var(--accent); font-weight:700; }
+.diagnostics {
+  width:min(100%, 1040px); font-size:15px; margin:12px 0 18px;
+  border:1px solid var(--lines); border-radius:8px; overflow:hidden;
 }
-.lexical-errors pre { color:var(--text); margin:0; font:inherit; overflow:auto; tab-size:1; }
-.lexical-errors button { color:var(--failed); border-color:currentColor; background:var(--bg); }
+.diagnostics header, .diagnostics summary {
+  display:flex; align-items:center; gap:14px; min-height:37px; padding:6px 10px;
+}
+.diagnostics header { justify-content:space-between; background:var(--panel); font-weight:700; }
+.diagnostics header button { min-height:0; height:auto; padding:2px 8px; font-size:14px; }
+.diagnostics details { border-top:1px solid var(--lines); }
+.diagnostics summary {
+  cursor:pointer; overflow-wrap:anywhere; white-space:normal; list-style:none;
+  background:var(--bg); border:0; border-radius:0; height:auto; font:inherit;
+}
+.diagnostics summary span:first-child { flex:none; min-width:13ch; }
+.diagnostics summary::after { content:"›"; margin-left:auto; }
+.diagnostics details[open] summary::after { transform:rotate(90deg); }
+.diagnostics summary:hover { background:var(--panel); }
+.diagnostics .problem { color:var(--failed); }
+.diagnostics pre, #syntax .diagnostics pre {
+  margin:4px 10px; overflow:auto; tab-size:1; font:inherit; white-space:pre;
+}
+#syntax .semantic-view .table-wrap table { width:100%; }
+#syntax .semantic-view td { white-space:normal; overflow-wrap:anywhere; }
+#syntax .semantic-view .symbol-table-wrap { overflow:auto; border-radius:8px; }
+#syntax .semantic-view .symbol-table-wrap table { table-layout:auto; }
+#syntax .semantic-view h2 { margin:22px 0 12px; font-size:20px; }
+#syntax .semantic-view p { color:var(--muted); }
+#syntax .semantic-view .generate-tree { max-width:100%; height:auto; }
 #syntax .recommended {
   display:flex;
   align-items:center;
@@ -438,7 +455,7 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 #syntax .state-inspector { border-color:var(--lines); max-height:200px; overflow:auto; }
 #syntax .diagram-canvas g.node.selected-node path { stroke:#8e1b4b !important; stroke-width:2.5px !important; }
 @media (max-width:900px) {
-  .lexical-errors article, #syntax .rewrite { grid-template-columns:1fr; }
+  #syntax .rewrite { grid-template-columns:1fr; }
   #syntax .recommended { flex-direction:column; align-items:start; }
 }
 
@@ -504,7 +521,8 @@ body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
   margin:0; border:0; border-bottom:1px solid var(--lines); border-radius:0;
 }
 #syntax .parser-step > summary {
-  min-height:66px; height:auto; padding:10px 0; gap:14px; font-weight:700; background:var(--bg);
+  min-height:58px; height:auto; padding:10px 12px; gap:14px; font-weight:700; background:var(--bg);
+  border-radius:9px; margin:4px 0;
 }
 #syntax .parser-step > summary span {
   display:grid; place-items:center; flex:none; width:32px; height:32px;

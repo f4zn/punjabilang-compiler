@@ -197,7 +197,7 @@
     if (phase === 1) columns = ["Symbol", "Category", "First Seen"];
     if (phase === 4) columns = ["Symbol", "Category", "First Seen", "LR States"];
     if (phase === 5) columns = ["Symbol", "Category", "First Seen", "Scope", "Data Type"];
-    if (phase === 6) columns = ["Symbol", "Category", "First Seen", "Scope", "Data Type", "Value"];
+    if (phase === 6 || phase === "semantic") columns = ["Symbol", "Category", "First Seen", "Scope", "Data Type", "Value"];
     const rows = st.rows.map((row) => {
       const out = {};
       for (const col of columns) {
@@ -1941,21 +1941,20 @@
       const output = panel.lastElementChild;
       const generate = panel.querySelector(".generate-tree");
       generate.onclick = () => {
-        generate.hidden = true;
         generate.style.display = "none";
         output.innerHTML = `<h2>2. Annotated parse tree · ${esc(name)}</h2><p>${esc(data.note)}</p>`;
         output.append(createDiagramBox("Annotated parse tree", buildAnnotatedParseDot(data.tree), {height:540}));
         output.insertAdjacentHTML("beforeend", "<h2>3. Semantic checks</h2>");
         for (const group of data.checklist) {
           const title = group.category + " · " + group.passed + " passed · " + group.failed + " failed" +
-            (group.status === "warning" ? " · Warning" : "");
+            (group.warnings ? " · " + group.warnings + " warnings" : "");
           addDetail(output, title, false, box => {
             const checks = group.checks.map(c => ({Line:c.line, Check:c.message, Result:c.result}));
             box.innerHTML = renderTable(["Line","Check","Result"], checks, {emptyText:"No checks needed."});
           });
         }
         output.insertAdjacentHTML("beforeend", "<h2>4. Updated symbol table</h2>" +
-          renderSymbolTable(data.symbol_table, 6));
+          renderSymbolTable(data.symbol_table, "semantic"));
         output.scrollIntoView({block:"start"});
       };
     } catch (error) {
