@@ -431,9 +431,11 @@ body:not([data-screen="welcome"],[data-screen="compiler"]) .status-bar { grid-ro
 }
 #lexical .compact tr:hover td { background:var(--tint); }
 #lexical .compact td:nth-child(n+3), #token-graph small { color:var(--muted); font-size:14px; }
-#syntax .icg-controls { display:flex; flex-wrap:wrap; gap:10px; }
-#syntax .icg-controls button { color:var(--accent); border-color:var(--accent); }
-#syntax .icg-controls button:hover { background:var(--tint); }
+#syntax .icg-generation {
+  display:flex; align-items:center; flex-wrap:wrap; column-gap:12px;
+  border-top:1px solid var(--lines);
+}
+#syntax .icg-generation h3 { margin:10px 0; font-size:17px; }
 #syntax .memory-tables {
   display:grid; grid-template-columns:minmax(max-content,5fr) minmax(max-content,4fr) minmax(max-content,2fr);
   gap:18px; overflow-x:auto; padding-bottom:6px;

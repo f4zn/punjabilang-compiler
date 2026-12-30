@@ -2003,21 +2003,19 @@
         row.querySelector("summary").prepend(badge);
       }
       group("Tree-based representation · " + name);
-      const controls = document.createElement("div");
-      controls.className = "icg-controls";
-      card.append(controls);
       for (const kind of ["AST", "DAG"]) {
+        const row = document.createElement("div");
+        row.className = "icg-generation";
+        const title = document.createElement("h3");
+        title.textContent = kind === "AST" ? "Abstract syntax tree" : "Directed acyclic graph";
         const button = document.createElement("button");
+        button.className = "btn-primary generate-tree";
         const box = document.createElement("section");
-        controls.append(button);
-        card.append(box);
+        box.className = "generated-tree";
+        row.append(title, button);
+        card.append(row, box);
         button.textContent = "Generate " + kind;
         button.onclick = async () => {
-          if (box.childElementCount) {
-            box.hidden = !box.hidden;
-            button.textContent = (box.hidden ? "Show " : "Hide ") + kind;
-            return;
-          }
           button.disabled = true;
           try {
             const response = await fetch("/api/icg/" + kind.toLowerCase(), {
@@ -2027,16 +2025,12 @@
             if (!response.ok) throw new Error("Could not generate " + kind + ". Please retry.");
             const graph = await response.json();
             if (!box.isConnected) return;
-            const title = document.createElement("h3");
-            title.textContent = kind === "AST" ? "Abstract syntax tree" : "Directed acyclic graph";
-            box.replaceChildren(title);
-            button.textContent = "Hide " + kind;
-            if (kind === "DAG" && !graph.length) return box.append("No expressions to display.");
+            if (kind === "DAG" && !graph.length) return box.replaceChildren("No expressions to display.");
             const dot = kind === "AST" ? buildAstDot(graph, false) : buildDagDot(graph);
-            box.append(createDiagramBox(kind, dot, {height:500}));
+            box.replaceChildren(createDiagramBox(kind, dot, {height:500}));
+            box.scrollIntoView({block:"start"});
           } catch (error) {
             box.textContent = error.message;
-            button.textContent = "Generate " + kind;
           } finally {
             button.disabled = false;
           }
