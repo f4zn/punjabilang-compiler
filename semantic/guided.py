@@ -128,4 +128,5 @@ def analyze_selected(source, name, run):
     note = "Runtime-dependent means the compiler cannot determine the value without running the program."
     _annotate(tree, types, values, rules)
     return {"parser": name, "rules": rules, "tree": tree, "note": note,
+            "annotated_ast": result["annotated_ast"],
             **{key: result[key] for key in ("checklist", "errors", "warnings", "symbol_table", "status")}}

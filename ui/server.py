@@ -21,6 +21,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from core.tokens import KEYWORDS
+from icg.guided import generate_guided_icg
 from parser.guided import analyze_syntax
 from semantic.guided import analyze_selected
 from pipeline import get_static_artifacts, run_program, tokenize_program
@@ -170,13 +171,27 @@ class SemanticRequest(RunRequest):
 program_parsers = lru_cache(maxsize=4)(analyze_syntax)
 
 
-@app.post("/api/semantic")
-def semantic(req: SemanticRequest):
-    parser = program_parsers(req.code).get("parsers", {}).get(req.parser, {})
+@lru_cache(maxsize=4)
+def selected_semantics(code: str, name: str):
+    parser = program_parsers(code).get("parsers", {}).get(name, {})
     run = parser.get("run", {})
     if run.get("status") != "passed" or parser.get("conflict_count"):
         raise HTTPException(422, "Choose a parser that accepted this program.")
-    return analyze_selected(req.code, req.parser, run)
+    return analyze_selected(code, name, run)
+
+
+@app.post("/api/semantic")
+def semantic(req: SemanticRequest):
+    result = selected_semantics(req.code, req.parser)
+    return {key: value for key, value in result.items() if key != "annotated_ast"}
+
+
+@app.post("/api/icg")
+def icg(req: SemanticRequest):
+    result = selected_semantics(req.code, req.parser)
+    if result["errors"]:
+        raise HTTPException(422, "Fix semantic errors before generating intermediate code.")
+    return generate_guided_icg(result["annotated_ast"])
 
 
 @app.post("/api/syntax")

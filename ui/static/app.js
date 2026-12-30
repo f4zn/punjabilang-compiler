@@ -1955,10 +1955,84 @@
         }
         output.insertAdjacentHTML("beforeend", "<h2>4. Updated symbol table</h2>" +
           renderSymbolTable(data.symbol_table, "semantic"));
+        const next = document.createElement("button");
+        next.className = "btn-primary generate-tree";
+        next.textContent = "Intermediate Code Banaiye! →";
+        next.disabled = data.errors.length > 0;
+        next.onclick = () => startIcg(source, name, backToSyntax, next);
+        output.append(next);
         output.scrollIntoView({block:"start"});
       };
     } catch (error) {
       panel.textContent = error.message;
+    }
+  }
+
+  async function startIcg(source, name, backToSyntax, next) {
+    const host = document.getElementById("syntax");
+    const previous = [...host.childNodes];
+    const backToSemantic = () => {
+      host.replaceChildren(...previous);
+      showScreen("semantic", backToSyntax);
+      next.scrollIntoView({block:"end"});
+    };
+    host.innerHTML = '<button class="back-lexical">← Semantic</button><h1>Intermediate Code Generation</h1><section class="parser-card">Generating…</section>';
+    host.querySelector("button").onclick = backToSemantic;
+    showScreen("icg", backToSyntax, backToSemantic);
+    const card = host.lastElementChild;
+    try {
+      const response = await fetch("/api/icg", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({code:source, parser:name}),
+      });
+      const data = await response.json();
+      if (!card.isConnected) return;
+      if (!response.ok) throw new Error(data.detail || "Could not generate intermediate code.");
+      card.replaceChildren();
+      let number = 0;
+      function group(title) {
+        const heading = document.createElement("h2");
+        heading.textContent = title;
+        card.append(heading);
+      }
+      function step(title, build) {
+        const row = addDetail(card, title, false, build);
+        row.classList.add("parser-step");
+        const badge = document.createElement("span");
+        badge.textContent = ++number;
+        row.querySelector("summary").prepend(badge);
+      }
+      group("Tree-based representation · " + name);
+      step("Abstract syntax tree (AST)", box => {
+        box.append(createDiagramBox("AST", buildAstDot(data.ast, false), {height:500}));
+      });
+      step("Directed acyclic graph (DAG)", box => {
+        if (!data.dag.length) return box.append("No expressions to display.");
+        box.append(createDiagramBox("DAG", buildDagDot(data.dag), {height:500}));
+      });
+      group("Linear representation");
+      step("Postfix notation", box => { box.innerHTML = renderListing(data.postfix); });
+      step("Three-address code (TAC)", box => {
+        box.innerHTML = "<p>Generated directly from the AST, before optimization.</p>" + renderListing(data.tac);
+      });
+      group("TAC in memory");
+      const operands = ["Operator", "Operand 1 (op1)", "Operand 2 (op2)"];
+      function storage(title, columns, rows) {
+        step(title, box => {
+          box.innerHTML = renderTable(columns, rows, {emptyText:"No instructions."});
+        });
+      }
+      storage("Quadruples", [...operands, "Result"], data.quadruples.map(row => ({
+        Operator:row.operator, [operands[1]]:row.op1, [operands[2]]:row.op2, Result:row.result,
+      })));
+      storage("Triples", ["Index", ...operands], data.triples.map(row => ({
+        Index:row.index, Operator:row.operator, [operands[1]]:row.op1, [operands[2]]:row.op2,
+      })));
+      storage("Indirect triples", ["Pointer", "Triple"], data.pointers.map(row => ({
+        Pointer:row.pointer, Triple:row.triple,
+      })));
+    } catch (error) {
+      card.textContent = error.message;
     }
   }
 
@@ -2025,12 +2099,12 @@
     if (rows.length) inspect(0);
   }
 
-  function updateProgress(screen, backToSyntax) {
+  function updateProgress(screen, backToSyntax, backToSemantic) {
     const nav = document.getElementById("phase-progress");
     const steps = nav.querySelectorAll("button");
-    const current = {editor:0, lexical:0, syntax:1, semantic:2}[screen];
+    const current = {editor:0, lexical:0, syntax:1, semantic:2, icg:3}[screen];
     if (current === undefined) return;
-    const revisit = [() => showScreen("lexical"), backToSyntax];
+    const revisit = [() => showScreen("lexical"), backToSyntax, backToSemantic];
     nav.firstElementChild.textContent = `Phase ${current + 1} of ${steps.length}`;
     steps.forEach((button, index) => {
       button.disabled = index >= current;
@@ -2040,14 +2114,15 @@
     });
   }
 
-  function showScreen(screen, backToSyntax) {
-    // Semantic results share the syntax panel so Back can restore its tree.
-    document.body.dataset.screen = screen === "semantic" ? "syntax" : screen;
-    updateProgress(screen, backToSyntax);
+  function showScreen(screen, backToSyntax, backToSemantic) {
+    // Later guided phases reuse the syntax panel and restore previous views on Back.
+    document.body.dataset.screen = ["semantic", "icg"].includes(screen) ? "syntax" : screen;
+    updateProgress(screen, backToSyntax, backToSemantic);
     document.querySelector(".app-shell").scrollTop = 0;
     document.getElementById("status-left").textContent = {
       welcome: "Jee Aayan Nu!", editor: "Source editor", lexical: "Lexical Analyzer",
       compiler: "Parsing…", syntax: "Syntax Analyzer", semantic: "Semantic Analyzer",
+      icg: "Intermediate Code Generation",
     }[screen];
     document.getElementById("status-right").textContent = "";
     elEditor.readOnly = screen === "compiler";
