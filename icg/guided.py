@@ -1,6 +1,5 @@
 """Syntax-directed AST translation and textbook TAC storage representations."""
 
-from icg.dag import build_dags
 from icg.postfix import generate_postfix
 from icg.tac import generate_tac
 
@@ -9,6 +8,8 @@ def memory_tables(code):
     """Use instruction positions for triples and a separate execution order for pointers."""
     quadruples, triples, pointers = [], [], []
     producers = {}
+    # Quadruples occupy separate storage. Pointers share memory with triples.
+    pointer_base = max(100, len(code))
 
     def reference(operand):
         if operand is None:
@@ -20,7 +21,7 @@ def memory_tables(code):
         op1 = ins.arg1.text if ins.arg1 else "—"
         op2 = ins.arg2.text if ins.arg2 else "—"
         result = ins.result.text if ins.result else ins.target or "—"
-        quadruples.append({"operator": op, "op1": op1, "op2": op2, "result": result})
+        quadruples.append({"index": index, "operator": op, "op1": op1, "op2": op2, "result": result})
 
         first, second = reference(ins.arg1), reference(ins.arg2)
         if ins.op == "copy":
@@ -35,7 +36,7 @@ def memory_tables(code):
         elif ins.result and ins.result.kind == "temp":
             producers[result] = f"({index})"
         triples.append({"index": index, "operator": op, "op1": first, "op2": second})
-        pointers.append({"pointer": index, "triple": f"({index})"})
+        pointers.append({"pointer": pointer_base + index, "triple": f"({index})"})
     return quadruples, triples, pointers
 
 
@@ -44,8 +45,6 @@ def generate_guided_icg(ast):
     code = generate_tac(ast)
     quadruples, triples, pointers = memory_tables(code)
     return {
-        "ast": ast,
-        "dag": build_dags(code)["blocks"],
         "postfix": generate_postfix(ast),
         "tac": [ins.text() for ins in code],
         "quadruples": quadruples,

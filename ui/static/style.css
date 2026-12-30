@@ -397,8 +397,6 @@ body:not([data-screen="welcome"],[data-screen="compiler"]) .status-bar { grid-ro
 [data-theme="light"] table.data-table th,
 [data-theme="light"] #lexical .symbol-table-wrap th { background:var(--maroon); color:white; font-weight:700; }
 [data-theme="light"] #lexical h2 { font-size:21px; }
-[data-theme="light"] #lexical [data-token] { color:var(--maroon); background:white; border-color:#dec6d0; }
-[data-theme="light"] #lexical :is(.winner-row [data-token], [data-token]:hover) { background:var(--maroon); color:white; }
 [data-theme="light"] #token-select { border-color:#bb839a; background:var(--tint); }
 [data-theme="light"] .token-trace {
   border:1px solid #e4d5dd;
@@ -431,7 +429,17 @@ body:not([data-screen="welcome"],[data-screen="compiler"]) .status-bar { grid-ro
   min-height:0; padding:0; border:0; background:transparent;
   color:inherit; font:inherit; line-height:inherit;
 }
-#lexical .compact [data-token]:hover { text-decoration:underline; }
+#lexical .compact tr:hover td { background:var(--tint); }
+#lexical .compact td:nth-child(n+3), #token-graph small { color:var(--muted); font-size:14px; }
+#syntax .icg-controls { display:flex; flex-wrap:wrap; gap:10px; }
+#syntax .icg-controls button { color:var(--accent); border-color:var(--accent); }
+#syntax .icg-controls button:hover { background:var(--tint); }
+#syntax .memory-tables {
+  display:grid; grid-template-columns:minmax(max-content,5fr) minmax(max-content,4fr) minmax(max-content,2fr);
+  gap:18px; overflow-x:auto; padding-bottom:6px;
+}
+#syntax .memory-tables h3 { margin:0 0 12px; font-size:17px; }
+#syntax .memory-tables :is(td,th) { white-space:nowrap; padding:7px 10px; }
 #lexical .compact .winner-row [data-token] { background:transparent; color:var(--accent); font-weight:700; }
 .diagnostics {
   width:min(100%, 1040px); font-size:15px; margin:12px 0 18px;

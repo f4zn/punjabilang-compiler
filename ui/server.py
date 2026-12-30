@@ -22,6 +22,8 @@ if str(ROOT_DIR) not in sys.path:
 
 from core.tokens import KEYWORDS
 from icg.guided import generate_guided_icg
+from icg.dag import build_dags
+from icg.tac import generate_tac
 from parser.guided import analyze_syntax
 from semantic.guided import analyze_selected
 from pipeline import get_static_artifacts, run_program, tokenize_program
@@ -186,12 +188,26 @@ def semantic(req: SemanticRequest):
     return {key: value for key, value in result.items() if key != "annotated_ast"}
 
 
-@app.post("/api/icg")
-def icg(req: SemanticRequest):
+def checked_ast(req: SemanticRequest):
     result = selected_semantics(req.code, req.parser)
     if result["errors"]:
         raise HTTPException(422, "Fix semantic errors before generating intermediate code.")
-    return generate_guided_icg(result["annotated_ast"])
+    return result["annotated_ast"]
+
+
+@app.post("/api/icg")
+def icg(req: SemanticRequest):
+    return generate_guided_icg(checked_ast(req))
+
+
+@app.post("/api/icg/ast")
+def icg_ast(req: SemanticRequest):
+    return checked_ast(req)
+
+
+@app.post("/api/icg/dag")
+def icg_dag(req: SemanticRequest):
+    return build_dags(generate_tac(checked_ast(req)))["blocks"]
 
 
 @app.post("/api/syntax")

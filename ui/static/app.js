@@ -2003,34 +2003,70 @@
         row.querySelector("summary").prepend(badge);
       }
       group("Tree-based representation · " + name);
-      step("Abstract syntax tree (AST)", box => {
-        box.append(createDiagramBox("AST", buildAstDot(data.ast, false), {height:500}));
-      });
-      step("Directed acyclic graph (DAG)", box => {
-        if (!data.dag.length) return box.append("No expressions to display.");
-        box.append(createDiagramBox("DAG", buildDagDot(data.dag), {height:500}));
-      });
+      const controls = document.createElement("div");
+      controls.className = "icg-controls";
+      card.append(controls);
+      for (const kind of ["AST", "DAG"]) {
+        const button = document.createElement("button");
+        const box = document.createElement("section");
+        controls.append(button);
+        card.append(box);
+        button.textContent = "Generate " + kind;
+        button.onclick = async () => {
+          if (box.childElementCount) {
+            box.hidden = !box.hidden;
+            button.textContent = (box.hidden ? "Show " : "Hide ") + kind;
+            return;
+          }
+          button.disabled = true;
+          try {
+            const response = await fetch("/api/icg/" + kind.toLowerCase(), {
+              method:"POST", headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({code:source, parser:name}),
+            });
+            if (!response.ok) throw new Error("Could not generate " + kind + ". Please retry.");
+            const graph = await response.json();
+            if (!box.isConnected) return;
+            const title = document.createElement("h3");
+            title.textContent = kind === "AST" ? "Abstract syntax tree" : "Directed acyclic graph";
+            box.replaceChildren(title);
+            button.textContent = "Hide " + kind;
+            if (kind === "DAG" && !graph.length) return box.append("No expressions to display.");
+            const dot = kind === "AST" ? buildAstDot(graph, false) : buildDagDot(graph);
+            box.append(createDiagramBox(kind, dot, {height:500}));
+          } catch (error) {
+            box.textContent = error.message;
+            button.textContent = "Generate " + kind;
+          } finally {
+            button.disabled = false;
+          }
+        };
+      }
       group("Linear representation");
       step("Postfix notation", box => { box.innerHTML = renderListing(data.postfix); });
       step("Three-address code (TAC)", box => {
         box.innerHTML = "<p>Generated directly from the AST, before optimization.</p>" + renderListing(data.tac);
       });
       group("TAC in memory");
-      const operands = ["Operator", "Operand 1 (op1)", "Operand 2 (op2)"];
+      const tables = document.createElement("div");
+      tables.className = "memory-tables";
+      card.append(tables);
+      const operands = ["Operator", "op1", "op2"];
       function storage(title, columns, rows) {
-        step(title, box => {
-          box.innerHTML = renderTable(columns, rows, {emptyText:"No instructions."});
-        });
+        const box = document.createElement("section");
+        box.innerHTML = "<h3>" + esc(title) + "</h3>" + renderTable(columns, rows, {emptyText:"No instructions."});
+        tables.append(box);
       }
-      storage("Quadruples", [...operands, "Result"], data.quadruples.map(row => ({
-        Operator:row.operator, [operands[1]]:row.op1, [operands[2]]:row.op2, Result:row.result,
+      storage("Quadruples", ["M.A.", ...operands, "Result"], data.quadruples.map(row => ({
+        "M.A.":row.index, Operator:row.operator, op1:row.op1, op2:row.op2, Result:row.result,
       })));
-      storage("Triples", ["Index", ...operands], data.triples.map(row => ({
-        Index:row.index, Operator:row.operator, [operands[1]]:row.op1, [operands[2]]:row.op2,
+      storage("Triples", ["M.A.", ...operands], data.triples.map(row => ({
+        "M.A.":row.index, Operator:row.operator, op1:row.op1, op2:row.op2,
       })));
-      storage("Indirect triples", ["Pointer", "Triple"], data.pointers.map(row => ({
-        Pointer:row.pointer, Triple:row.triple,
+      storage("Indirect triples", ["M.A.", "Ref."], data.pointers.map(row => ({
+        "M.A.":row.pointer, "Ref.":row.triple,
       })));
+      card.insertAdjacentHTML("beforeend", '<p class="choice-note">M.A. = memory address · op1 and op2 = operands · Ref. = triple address</p>');
     } catch (error) {
       card.textContent = error.message;
     }
@@ -2056,7 +2092,7 @@
     const picker = host.querySelector("#token-select");
     picker.hidden = !rows.length;
     result.tokens.forEach((token, index) => {
-      const label = `${index + 1}. ${token.lexeme} — Line ${token.line}, col ${token.column}`;
+      const label = `${index + 1}. ${token.lexeme}`;
       picker.add(new Option(label, String(index)));
     });
     picker.onchange = () => inspect(picker.selectedIndex);
@@ -2086,7 +2122,10 @@
       });
       const caption = document.createElement("p");
       const lookup = keywordSet.has(token.token_type) ? "id → Keyword" : tokenTypeLabel(token.token_type);
-      caption.textContent = `${token.lexeme} · Line ${token.line}, column ${token.column} · ${lookup}`;
+      caption.textContent = `${token.lexeme} · ${lookup}`;
+      const location = document.createElement("small");
+      location.textContent = ` · Line ${token.line}, column ${token.column}`;
+      caption.append(location);
       graph.replaceChildren(caption, trace);
     }
     for (const button of buttons) {
