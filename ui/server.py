@@ -21,7 +21,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from core.tokens import KEYWORDS
-from icg.guided import generate_guided_icg
+from icg.guided import emit_unpatched, generate_guided_icg, listing
 from icg.dag import build_dags
 from icg.tac import generate_tac
 from parser.guided import analyze_syntax
@@ -185,7 +185,12 @@ def selected_semantics(code: str, name: str):
 @app.post("/api/semantic")
 def semantic(req: SemanticRequest):
     result = selected_semantics(req.code, req.parser)
-    return {key: value for key, value in result.items() if key != "annotated_ast"}
+    payload = {key: value for key, value in result.items() if key != "annotated_ast"}
+    if not result["errors"]:
+        code, _, pending = emit_unpatched(result["annotated_ast"])
+        payload["has_jumps"] = bool(pending)
+        payload["tac"] = listing(code)
+    return payload
 
 
 def checked_ast(req: SemanticRequest):
@@ -201,6 +206,7 @@ def icg(req: SemanticRequest):
 
 
 @app.post("/api/icg/ast")
+@app.post("/api/semantic/ast")
 def icg_ast(req: SemanticRequest):
     return checked_ast(req)
 

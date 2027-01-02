@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from icg.guided import memory_tables
 from icg.tac import Instruction
-from ui.server import SemanticRequest, icg, icg_ast, icg_dag
+from ui.server import SemanticRequest, icg, icg_ast, icg_dag, semantic
 
 
 @pytest.mark.parametrize("parser", ["LL(1)", "SLR(1)", "CLR(1)", "LALR(1)"])
@@ -44,5 +44,24 @@ def test_short_circuit_preserves_both_paths():
     code = "shuru rakh faisla x = sach && jhoot; dass x; mukao"
     rows = icg(SemanticRequest(code=code, parser="LL(1)"))["triples"]
     assert rows[1]["operator"] == "ifFalse"
-    assert rows[1]["op2"] == rows[3]["op1"]
-    assert rows[0]["op2"] == rows[2]["op2"] == rows[4]["op1"]
+    assert rows[1]["op2"] == "3"
+    assert rows[0]["op2"] == rows[2]["op2"] == rows[3]["op1"]
+
+
+def test_backpatch_loop_exit_break_and_back_edge():
+    req = SemanticRequest(code="shuru dohra (sach) { ruk; } mukao", parser="LL(1)")
+    before = semantic(req)["tac"]
+    assert before == ["if (sach == jhoot) goto _", "goto _", "goto _"]
+    after = icg(req)
+    assert after["tac"] == ["if (sach == jhoot) goto 3", "goto 3", "goto 0"]
+    assert after["exit_address"] == 3
+    assert [row["result"] for row in after["quadruples"]] == ["3", "3", "0"]
+    assert after["triples"][2]["op1"] == "0"
+    assert semantic(req)["tac"] == before
+
+
+def test_backpatch_conditional_with_else():
+    req = SemanticRequest(code="shuru vekh (sach) { dass 1; } warna { dass 2; } dass 3; mukao",
+                          parser="SLR(1)")
+    assert icg(req)["patches"] == [{"site": 0, "target": 3}, {"site": 2, "target": 4}]
+    assert icg(req)["exit_address"] is None

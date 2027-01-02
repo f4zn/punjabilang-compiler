@@ -1955,6 +1955,12 @@
         }
         output.insertAdjacentHTML("beforeend", "<h2>4. Updated symbol table</h2>" +
           renderSymbolTable(data.symbol_table, "semantic"));
+        if (!data.errors.length) {
+          generationControl(output, "AST", source, name);
+          output.insertAdjacentHTML("beforeend", "<h2>5. Three-address code · Unpatched</h2>" +
+            (data.has_jumps ? "<p>Each _ marks a jump destination to fill in Phase 4.</p>" : "") +
+            numberedTac(data.tac));
+        }
         const next = document.createElement("button");
         next.className = "btn-primary generate-tree";
         next.textContent = "Intermediate Code Banaiye! →";
@@ -1966,6 +1972,44 @@
     } catch (error) {
       panel.textContent = error.message;
     }
+  }
+
+  function numberedTac(lines) {
+    return renderListing(lines.map((line, index) => index + "   " + line));
+  }
+
+  function generationControl(card, kind, source, name) {
+      const row = document.createElement("div");
+      row.className = "icg-generation";
+      const title = document.createElement("h3");
+      title.textContent = kind === "AST" ? "Abstract syntax tree" : "Directed acyclic graph";
+      const button = document.createElement("button");
+      button.className = "btn-primary generate-tree";
+      const box = document.createElement("section");
+      box.className = "generated-tree";
+      row.append(title, button);
+      card.append(row, box);
+      button.textContent = "Generate " + kind;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const response = await fetch(kind === "AST" ? "/api/semantic/ast" : "/api/icg/dag", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({code:source, parser:name}),
+          });
+          if (!response.ok) throw new Error("Could not generate " + kind + ". Please retry.");
+          const graph = await response.json();
+          if (!box.isConnected) return;
+          if (kind === "DAG" && !graph.length) return box.replaceChildren("No expressions to display.");
+          const dot = kind === "AST" ? buildAstDot(graph, false) : buildDagDot(graph);
+          box.replaceChildren(createDiagramBox(kind, dot, {height:500}));
+          box.scrollIntoView({block:"start"});
+        } catch (error) {
+          box.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
   }
 
   async function startIcg(source, name, backToSyntax, next) {
@@ -2003,43 +2047,30 @@
         row.querySelector("summary").prepend(badge);
       }
       group("Tree-based representation · " + name);
-      for (const kind of ["AST", "DAG"]) {
-        const row = document.createElement("div");
-        row.className = "icg-generation";
-        const title = document.createElement("h3");
-        title.textContent = kind === "AST" ? "Abstract syntax tree" : "Directed acyclic graph";
-        const button = document.createElement("button");
-        button.className = "btn-primary generate-tree";
-        const box = document.createElement("section");
-        box.className = "generated-tree";
-        row.append(title, button);
-        card.append(row, box);
-        button.textContent = "Generate " + kind;
-        button.onclick = async () => {
-          button.disabled = true;
-          try {
-            const response = await fetch("/api/icg/" + kind.toLowerCase(), {
-              method:"POST", headers:{"Content-Type":"application/json"},
-              body:JSON.stringify({code:source, parser:name}),
-            });
-            if (!response.ok) throw new Error("Could not generate " + kind + ". Please retry.");
-            const graph = await response.json();
-            if (!box.isConnected) return;
-            if (kind === "DAG" && !graph.length) return box.replaceChildren("No expressions to display.");
-            const dot = kind === "AST" ? buildAstDot(graph, false) : buildDagDot(graph);
-            box.replaceChildren(createDiagramBox(kind, dot, {height:500}));
-            box.scrollIntoView({block:"start"});
-          } catch (error) {
-            box.textContent = error.message;
-          } finally {
-            button.disabled = false;
-          }
-        };
-      }
+      generationControl(card, "DAG", source, name);
       group("Linear representation");
       step("Postfix notation", box => { box.innerHTML = renderListing(data.postfix); });
-      step("Three-address code (TAC)", box => {
-        box.innerHTML = "<p>Generated directly from the AST, before optimization.</p>" + renderListing(data.tac);
+      group("Backpatching of TAC");
+      const lines = [...data.tac];
+      if (data.exit_address !== null) lines.push("End of program");
+      card.insertAdjacentHTML("beforeend", numberedTac(lines));
+      if (data.patches.length) {
+        addDetail(card, "Resolved jumps (" + data.patches.length + ")", false, box => {
+          box.innerHTML = renderTable(["Instruction", "Before", "Destination"], data.patches.map(p => ({
+            Instruction:p.site, Before:"goto _", Destination:"goto " + p.target,
+          })));
+        });
+      } else {
+        card.insertAdjacentHTML("beforeend", '<p class="choice-note">No jumps to patch. The TAC is unchanged.</p>');
+      }
+      addDetail(card, "Seven TAC forms", false, box => {
+        box.innerHTML = renderTable(["Form","Notation"], [
+          ["Binary operation", "x = y op z"], ["Unary operation", "x = op z"],
+          ["Copy", "x = y"], ["Conditional jump", "if (x relop y) goto label"],
+          ["Unconditional jump", "goto label"], ["Indexed access", "A[i] = x  or  x = A[i]"],
+          ["Pointers", "x = *p  or  y = &x"],
+        ].map(([Form, Notation]) => ({Form, Notation}))) +
+          '<p class="choice-note">Arrays and pointers are reference examples only. PunjabiLang does not support them.</p>';
       });
       group("TAC in memory");
       const tables = document.createElement("div");
