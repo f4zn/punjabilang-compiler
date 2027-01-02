@@ -2275,18 +2275,17 @@
         const opt = document.createElement("option");
         opt.value = item.name;
         opt.textContent = programLabels[item.name] || errorLabels[item.name] || item.name;
-        if (item.name === exData.default) opt.selected = true;
         if (programLabels[item.name]) programs.appendChild(opt);
         else if (errorLabels[item.name]) errors.appendChild(opt);
         else elExample.appendChild(opt);
       }
       elExample.prepend(errors);
       elExample.prepend(programs);
-      if (exData.default) {
-        await loadExample(exData.default);
-      } else {
-        syncEditor();
-      }
+      const prompt = new Option("Choose a sample", "", true, true);
+      prompt.disabled = true;
+      elExample.prepend(prompt);
+      elExample.value = "";
+      syncEditor();
     } catch (err) {
       document.getElementById("status-left").textContent = err.message;
     } finally {

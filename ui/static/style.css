@@ -52,7 +52,7 @@ html[data-theme="dark"] { color-scheme:dark; }
 html[data-theme="light"] { color-scheme:light; }
 body {
   display:grid;
-  grid-template-rows:10px 64px minmax(0,1fr) 28px;
+  grid-template-rows:auto 64px minmax(0,1fr) 28px;
   grid-template-columns:minmax(0,1fr);
   background:var(--bg);
   color:var(--text);
@@ -62,7 +62,7 @@ body {
   font-variant-ligatures:none;
 }
 
-.top-strip { grid-row:1; height:10px; background:url("/static/phulkari-strip-40x10.svg") repeat-x left top; background-size:40px 10px; }
+.top-strip { grid-row:1; height:20px; background:url("/static/phulkari-strip-40x10.svg") repeat-x left top; background-size:auto 100%; }
 .top-strip { pointer-events:none; }
 .control-row .sr-only { display:none; }
 .top-header { grid-row:2; min-width:0; height:64px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 28px; background:var(--bg); border-bottom:1px solid var(--lines); }
@@ -216,7 +216,7 @@ table.data-table tr.winner-row td { background:var(--tint); }
 .status-left,.status-right { display:flex; align-items:center; gap:14px; }
 
 @media (max-width:1099px) {
-  body { overflow:auto; grid-template-rows:10px 64px auto minmax(0,1fr) 28px; }
+  body { overflow:auto; grid-template-rows:auto 64px auto minmax(0,1fr) 28px; }
   .progress-bar { height:auto; min-height:58px; }
   .app-shell { grid-template-columns:1fr; grid-template-rows:auto auto; overflow:visible; }
   .left-pane { height:520px; border-right:0; border-bottom:1px solid var(--lines); }
@@ -292,7 +292,7 @@ body[data-screen="editor"] .left-pane {
 .trace-edge { min-width:clamp(32px, 6.5cqw, 68px); }
 #lexical [data-token] { max-width:30vw; height:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media (max-width:1099px) {
-  body:not([data-screen="compiler"]) { grid-template-rows:10px auto minmax(0,1fr) 28px; }
+  body:not([data-screen="compiler"]) { grid-template-rows:auto auto minmax(0,1fr) 28px; }
   body:not([data-screen="compiler"]) .top-header,
   .top-header .control-row { flex-wrap:wrap; height:auto; padding-block:6px; }
 }
@@ -314,13 +314,13 @@ body[data-screen="editor"] .left-pane {
   border-color:#d9b9c7;
 }
 [data-theme="light"] .top-header button:not(.btn-primary):hover { background:var(--tint); }
-body[data-screen="welcome"] { grid-template-rows:10px 0 minmax(0,1fr) 0; }
+body[data-screen="welcome"] { grid-template-rows:auto 0 minmax(0,1fr) 0; }
 body[data-screen="welcome"] :is(.top-header,.status-bar) { display:none; }
 
 /* Keep the current phase visible while the results scroll underneath. */
 #phase-progress { display:none; }
 body:is([data-screen="editor"],[data-screen="lexical"],[data-screen="syntax"]) {
-  grid-template-rows:10px auto 40px minmax(0,1fr) 28px;
+  grid-template-rows:auto auto 40px minmax(0,1fr) 28px;
 }
 body:not([data-screen="welcome"],[data-screen="compiler"]) #phase-progress {
   display:flex; grid-row:3; align-items:center; justify-content:center;
